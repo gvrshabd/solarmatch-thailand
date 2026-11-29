@@ -364,3 +364,72 @@ test.describe('installed workspace', () => {
     expect(await page.evaluate(() => caches.keys())).toEqual([]);
   });
 });
+
+test('Open Messages keeps its link while the tap is being saved', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { actions } = await mockSignalPortal(page, 'approved', 'th');
+  // The window listener runs after React has re-rendered for the tap, just before the phone follows the link.
+  await page.addInitScript(() => window.addEventListener('click', event => {
+    const link = (event.target as Element).closest?.('a[href^="tel:"],.ns-primary');
+    if (!link) return;
+    (window as unknown as { followed: (string | null)[] }).followed = [...((window as unknown as { followed?: (string | null)[] }).followed || []), link.getAttribute('href')];
+    event.preventDefault();
+  }));
+  let release = () => {};
+  const saving = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/installer/portal**', async route => {
+    if (route.request().method() === 'POST') await saving;
+    return route.fallback();
+  });
+  await page.goto(`${app}/enquiry/${signalId(39)}?lang=th`);
+  const card = page.getByRole('region', { name: 'ขั้นต่อไป' });
+  await card.getByRole('button', { name: 'ส่ง SMS ก่อน' }).click();
+  const message = await card.getByLabel('ข้อความ').inputValue();
+  await card.getByRole('link', { name: 'เปิดแอปข้อความ' }).click();
+  const followed = await page.evaluate(() => (window as unknown as { followed: (string | null)[] }).followed);
+  expect(followed).toHaveLength(1);
+  expect(followed[0]).toBe('sms:0812345678?body=' + encodeURIComponent(message));
+  release();
+  await expect.poll(() => actions.filter(action => action.action === 'log-activity').length).toBe(1);
+});
+
+for (const lang of ['th', 'en'] as const) {
+  test(`stage names never overlap at 200% system text in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockSignalPortal(page, 'approved', lang);
+    // Android WebView's text size enlarges computed fonts without changing container query units.
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '32px'; }));
+    await page.goto(`${app}/enquiry/${signalId(39)}?lang=${lang}`);
+    await expect(page.locator('html')).toHaveAttribute('data-large-text', '');
+    const track = page.locator('.ns-track');
+    await expect(track).toBeVisible();
+    expect(await track.evaluate(element => {
+      const names = [...element.querySelectorAll('button')].map(button => {
+        const range = document.createRange(); range.selectNodeContents(button);
+        return [...range.getClientRects()].filter(box => box.width > 0 && box.height > 0);
+      });
+      let overlaps = 0;
+      names.forEach((first, i) => names.slice(i + 1).forEach(second => first.forEach(a => second.forEach(b => {
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlaps++;
+      }))));
+      return { overlaps, sideways: document.documentElement.scrollWidth > window.innerWidth };
+    })).toEqual({ overlaps: 0, sideways: false });
+  });
+}
+
+test('the call dock hides only while the keyboard is open', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockSignalPortal(page, 'approved', 'en');
+  await page.goto(`${app}/enquiry/${signalId(39)}?lang=en`);
+  const dock = page.locator('.ns-dock'), notes = page.locator('textarea[id^="team-notes-"]');
+  await expect(dock).toBeVisible();
+  // A focused field with no on-screen keyboard (a hardware keyboard) keeps the dock.
+  await notes.focus();
+  await expect(dock).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 527 });
+  await expect(dock).toHaveCount(0);
+  // Android Back closes the keyboard and leaves the field focused.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dock).toBeVisible();
+  await expect(notes).toBeFocused();
+});

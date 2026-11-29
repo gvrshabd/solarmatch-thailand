@@ -58,6 +58,23 @@ Device checklist with the synthetic company, on each platform:
 9. Airplane mode at launch shows the retry screen; turning it off and tapping Try again opens the workspace.
 10. Delete a second synthetic account from Company → Your account; the app returns to sign-in and the account can no longer sign in.
 
+Android 16 emulator results, 24 and 29 November 2026 (Pixel 7 profile, Bangkok time, synthetic account, debug APK over `adb reverse`):
+
+| Checklist item | Result |
+| --- | --- |
+| 1. Call, return, app killed during the call | Passed. The session also survived a cold emulator restart. |
+| 2. Thai SMS | Recipient and Thai text reached Google Messages; left unsent. The Thai text is three SMS parts and the English one two. |
+| 3. Calendar | The app handed over Wed 25 Nov 10:00 Bangkok. Google Calendar asked for an account, so its editor was not seen. |
+| 4. Note while switching apps | Passed. |
+| 5. Back | Enquiry, list, then home with the app kept when opened from its icon. Other launch sources close it, which is Android's rule. |
+| 6. Keyboard | Passed. The call dock hides while the keyboard is open and returns when it closes. |
+| 7. Largest text | Passed at 100, 115, 130, 150 and 200%; inbox, enquiry, text, close, visit, quote, credits and company checked at 200% in both languages. |
+| 8. TalkBack | Partly. The names, roles and states the WebView exposes are right; TalkBack cannot be swiped over `adb`, so its speech was not checked. |
+| 9. Offline | Passed, both on first launch (native screen) and later (offline page). Cache Storage was empty while signed in. |
+| 10. Account deletion | Passed. A wrong password is refused; after deletion the account gets 401. |
+
+Not run: any real phone, and anything on iOS.
+
 Capture review screens with fictional data: `INSTALLER_APP_SCREENS=.wrangler/app-screens/review pnpm exec playwright test tests/e2e/installer-app-screens.spec.ts --project=mobile-chromium` against a running local preview. Keep the output outside `test-results`, which Playwright clears on every run.
 
 - [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)

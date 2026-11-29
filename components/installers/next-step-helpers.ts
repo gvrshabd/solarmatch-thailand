@@ -46,6 +46,13 @@ export function localizedDate(iso: string, en: boolean) {
   }).format(new Date(iso));
 }
 
+/** Time alone for a call made today in Thailand; the day as well for an earlier one. */
+export function lastCallTime(iso: string, now: number, en: boolean) {
+  const day = (time: number) => new Date(time + bangkokOffset).toISOString().slice(0, 10);
+  if (day(Date.parse(iso)) !== day(now)) return localizedTime(iso, en);
+  return (en ? 'at ' : '') + localizedTime(iso, en, false);
+}
+
 /** Thai honorific before a first name. Thai names join คุณ directly; other scripts get a space. */
 export function khun(name: string) {
   return 'คุณ' + (/^[฀-๿]/.test(name) ? '' : ' ') + name;

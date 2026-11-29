@@ -5,7 +5,8 @@ import { CalendarDays, Check, Copy, MessageSquare, Phone, PhoneMissed, PhoneOff,
 import type { InstallerDelivery, InstallerPortalAction } from '@/lib/installer/portal-contract';
 import { thaiPhone } from '@/lib/installer/presentation';
 import type { InstallerAction } from './action-result';
-import { calendarFile, clearPendingCall, closeReasons, khun, localizedDate, nameGap, localizedTime, pendingCall, savePendingCall, stages, textTemplate } from './next-step-helpers';
+import { calendarFile, clearPendingCall, closeReasons, khun, lastCallTime, localizedDate, nameGap, localizedTime, pendingCall, savePendingCall, stages, textTemplate } from './next-step-helpers';
+import { useKeyboardOpen } from './keyboard';
 import { CloseForm, QuoteForm, VisitForm } from './next-step-forms';
 import { signalGroup } from './signal-state';
 
@@ -24,6 +25,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
   const [error, setError] = useState('');
   const [undo, setUndo] = useState<{ id: string; until: number; label: string } | null>(null);
   const [manualCopy, setManualCopy] = useState('');
+  const keyboard = useKeyboardOpen();
   const card = useRef<HTMLElement>(null);
   const firstName = item.homeownerName.trim().split(/\s+/)[0] || item.reference;
   const t = (th: string, english: string) => en ? english : th;
@@ -167,7 +169,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
   } else {
     const others = recipientLimit === undefined ? null : Math.max(0,recipientLimit - 1);
     let help = others ? t(`อาจมีบริษัทอื่นโทรหาอีกไม่เกิน ${others} แห่ง โทรแนะนำตัวและสอบถามความต้องการของเจ้าของบ้าน`,`Up to ${others} other companies may call too. Introduce yourself and ask what the homeowner needs.`) : t('ติดต่อเจ้าของบ้านเพื่อพูดคุยเกี่ยวกับโครงการ','Contact the homeowner to discuss their project.');
-    if (priorCalls.length) help = t(`โทรแล้ว ${priorCalls.length} ครั้ง · ล่าสุด ${localizedTime(priorCalls[0].at,en,false)} ไม่มีผู้รับสาย`,`Called ${priorCalls.length}× · last at ${localizedTime(priorCalls[0].at,en,false)}, no answer. Try again or send a text.`);
+    if (priorCalls.length) help = t(`โทรแล้ว ${priorCalls.length} ครั้ง · ล่าสุด ${lastCallTime(priorCalls[0].at,now,en)} ไม่มีผู้รับสาย`,`Called ${priorCalls.length}× · last ${lastCallTime(priorCalls[0].at,now,en)}, no answer. Try again or send a text.`);
     content = active(<><div className="ns-actions">{call(t('โทร ','Call ') + thaiPhone(phone),'ns-primary')}{hasPhone && <><button disabled={disabled} onClick={() => openText(priorCalls.length > 0)}><MessageSquare/>{t('ส่ง SMS ก่อน','Text first')}</button><button className="ns-square" disabled={disabled} aria-label={t('คัดลอกเบอร์','Copy number')} onClick={() => void copy(item.phone,t('คัดลอกเบอร์แล้ว','Number copied'))}><Copy/></button></>}</div><div className="ns-links">{closeButton}</div></>,
       hasPhone ? t('โทรหา' + khun(firstName),'Call ' + firstName) : t('ติดตามคำขอ','Follow up on this enquiry'), hasPhone ? help : t('ไม่มีหมายเลขโทรศัพท์สำหรับคำขอนี้','No phone number is available for this enquiry.'));
   }
@@ -183,6 +185,6 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       {feedback && !undo && <p role="status">{feedback}</p>}
     </section>
     {undo && <div className="ns-toast" role="status"><span>{undo.label}</span><button disabled={disabled} onClick={() => void undoLast()}>{t('เลิกทำ','Undo')}</button></div>}
-    {hasPhone && !closed && <aside className="ns-dock" aria-label={t('ติดต่อเจ้าของบ้าน','Contact homeowner')}>{call(<span>{t('โทร','Call')}<span className="ns-dock-name">{t('หา' + khun(firstName),' ' + firstName)}</span></span>,'ns-primary')}<button aria-label={t('ส่ง SMS','Text homeowner')} disabled={disabled} onClick={() => openText(false)}><MessageSquare/></button></aside>}
+    {hasPhone && !closed && !keyboard && <aside className="ns-dock" aria-label={t('ติดต่อเจ้าของบ้าน','Contact homeowner')}>{call(<span>{t('โทร','Call')}<span className="ns-dock-name">{t('หา' + khun(firstName),' ' + firstName)}</span></span>,'ns-primary')}<button aria-label={t('ส่ง SMS','Text homeowner')} disabled={disabled} onClick={() => openText(false)}><MessageSquare/></button></aside>}
   </>;
 }

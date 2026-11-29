@@ -15,6 +15,8 @@ const open = async (page: Page) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto(`/installers/enquiry/${deliveryId}?lang=en&tab=waiting`);
   await expect(page.getByLabel('Notes for your team', {exact: true})).toBeVisible();
+  // Opening an enquiry focuses its heading. Typing before that lands would go nowhere.
+  await expect(page.getByRole('heading', {level: 1})).toBeFocused();
 };
 
 // Every request is intercepted; these tests have no account, messaging, or payment side effects.

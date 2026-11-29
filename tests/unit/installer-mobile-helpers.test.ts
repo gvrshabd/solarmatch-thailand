@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calendarFile, callKey, clearPendingCall, khun, localizedDate, nameGap, pendingCall, savePendingCall, textTemplate, visitDays } from '@/components/installers/next-step-helpers';
+import { calendarFile, callKey, clearPendingCall, khun, lastCallTime, localizedDate, nameGap, pendingCall, savePendingCall, textTemplate, visitDays } from '@/components/installers/next-step-helpers';
 import { isStoreApp } from '@/components/installers/store-app';
 
 function memoryStorage(): Storage {
@@ -38,6 +38,13 @@ describe('installer visit and contact handoffs', () => {
   it('keeps a Latin homeowner name apart from the company in the Thai text', () => {
     expect(textTemplate('Arun','Sun Co',true,false)).toMatch(/^สวัสดีคุณ Arun ทาง Sun Co ได้รับ/);
     expect(textTemplate('กัญญา','บริษัท ก',false,false)).toMatch(/^สวัสดีคุณกัญญา ทาง บริษัท ก ได้รับ/);
+  });
+  it('adds the day to a last call from before today in Thailand', () => {
+    const call = '2026-11-24T07:19:00Z';
+    expect(lastCallTime(call, Date.parse('2026-11-24T16:59:00Z'), true)).toBe('at 14:19');
+    expect(lastCallTime(call, Date.parse('2026-11-24T17:00:00Z'), true)).toMatch(/Tue,? 24 Nov.*14:19/);
+    expect(lastCallTime(call, Date.parse('2026-11-29T07:00:00Z'), false)).toContain('24');
+    expect(lastCallTime(call, Date.parse('2026-11-24T16:59:00Z'), false)).toBe('14:19');
   });
   it('writes dates in Thailand time without the year', () => {
     expect(localizedDate('2026-11-24T17:30:00Z', true)).toBe('Wed 25 Nov');
