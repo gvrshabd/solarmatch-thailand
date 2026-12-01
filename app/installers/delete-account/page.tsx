@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import './deletion.css';
 
 export const metadata: Metadata = {
   title: { absolute: 'Delete your SolarMatch Installers account' },
