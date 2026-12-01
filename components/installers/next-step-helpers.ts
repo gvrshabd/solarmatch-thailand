@@ -12,12 +12,12 @@ export const closeReasons = [
 
 export function textTemplate(name: string, company: string, attempted: boolean, en: boolean) {
   if (en) return attempted
-    ? `Hi ${name}, this is ${company}. We got your solar quote request from SolarMatch and tried to call you. When is a good time to talk? Just reply to this message.`
-    : `Hi ${name}, this is ${company}. We got your solar quote request from SolarMatch and will call you shortly from this number.`;
+    ? `Hi ${name}, ${company} here. We got your solar request from SolarMatch and tried to call you. When can we call back?`
+    : `Hi ${name}, ${company} here. We got your solar request from SolarMatch and will call you shortly from this number.`;
   // “ทาง” introduces the sender, so a Latin homeowner name never runs into the company name.
   return attempted
-    ? `สวัสดี${khun(name)} ทาง ${company} ได้รับคำขอใบเสนอราคาโซลาร์ของคุณจาก SolarMatch และได้โทรหาคุณ สะดวกคุยช่วงไหน ตอบกลับข้อความนี้ได้เลย`
-    : `สวัสดี${khun(name)} ทาง ${company} ได้รับคำขอใบเสนอราคาโซลาร์ของคุณจาก SolarMatch แล้ว จะโทรหาคุณจากเบอร์นี้ในไม่ช้า`;
+    ? `สวัสดี${khun(name)} ทาง ${company} ได้รับคำขอโซลาร์จาก SolarMatch โทรไม่ติด สะดวกคุยช่วงไหน?`
+    : `สวัสดี${khun(name)} ทาง ${company} ได้รับคำขอโซลาร์จาก SolarMatch จะโทรหาคุณจากเบอร์นี้`;
 }
 
 const bangkokOffset = 7 * 60 * 60 * 1000;
@@ -89,10 +89,37 @@ function stores(): Storage[] {
   return found;
 }
 export function savePendingCall(deliveryId: string, now = Date.now()) {
-  const value = JSON.stringify({ deliveryId, startedAt: now });
-  for (const store of stores()) {
+  const available = stores();
+  const calls = new Map<string, PendingCall>();
+  for (const store of available) for (const call of readCalls(store)) {
+    if (remainingCall(call, now) > 0) calls.set(call.deliveryId, call);
+  }
+  calls.set(deliveryId, { deliveryId, startedAt: now });
+  const value = JSON.stringify([...calls.values()]);
+  for (const store of available) {
     try { store.setItem(callKey, value); return; } catch { /* Try the next store; the in-memory flow still works. */ }
   }
+}
+function readCalls(store: Storage): PendingCall[] {
+  try {
+    const value: unknown = JSON.parse(store.getItem(callKey) || 'null');
+    // Accept the previous single-call shape so an app update does not drop a call in progress.
+    return (Array.isArray(value) ? value : [value]).flatMap((call: unknown) => {
+      if (!call || typeof call !== 'object' || !('deliveryId' in call) || !('startedAt' in call) ||
+        typeof call.deliveryId !== 'string' || typeof call.startedAt !== 'number' || !Number.isFinite(call.startedAt)) return [];
+      return [{ deliveryId: call.deliveryId, startedAt: call.startedAt }];
+    });
+  } catch { return []; }
+}
+function remainingCall(call: PendingCall, now: number) {
+  const remaining = call.startedAt + callLifetime - now;
+  return remaining > 0 && remaining <= callLifetime ? remaining : 0;
+}
+function writeCalls(store: Storage, calls: PendingCall[]) {
+  try {
+    if (calls.length) store.setItem(callKey, JSON.stringify(calls));
+    else store.removeItem(callKey);
+  } catch { /* Storage may be disabled. */ }
 }
 /**
  * The pending call for this delivery and the milliseconds it remains valid; 'expired' once a
@@ -101,21 +128,17 @@ export function savePendingCall(deliveryId: string, now = Date.now()) {
 export function pendingCall(deliveryId: string, now = Date.now()): { remaining: number } | 'expired' | null {
   let expired = false;
   for (const store of stores()) {
-    let pending: Partial<PendingCall> | null = null;
-    try { pending = JSON.parse(store.getItem(callKey) || 'null'); } catch { pending = {}; }
-    if (!pending) continue;
-    const remaining = Number(pending.startedAt) + callLifetime - now;
-    if (!Number.isFinite(remaining) || remaining <= 0 || remaining > callLifetime || typeof pending.deliveryId !== 'string') {
-      try { store.removeItem(callKey); } catch { /* Storage may be disabled. */ }
-      expired ||= pending.deliveryId === deliveryId;
-      continue;
-    }
-    if (pending.deliveryId === deliveryId) return { remaining };
+    const calls = readCalls(store);
+    const valid = calls.filter(call => remainingCall(call, now) > 0);
+    writeCalls(store, valid);
+    const pending = valid.find(call => call.deliveryId === deliveryId);
+    if (pending) return { remaining: remainingCall(pending, now) };
+    expired ||= calls.some(call => call.deliveryId === deliveryId);
   }
   return expired ? 'expired' : null;
 }
-export function clearPendingCall() {
+export function clearPendingCall(deliveryId?: string) {
   for (const store of stores()) {
-    try { store.removeItem(callKey); } catch { /* Storage may be disabled. */ }
+    writeCalls(store, deliveryId === undefined ? [] : readCalls(store).filter(call => call.deliveryId !== deliveryId));
   }
 }

@@ -7,7 +7,7 @@ import { thaiPhone } from '@/lib/installer/presentation';
 import type { InstallerAction } from './action-result';
 import { calendarFile, clearPendingCall, closeReasons, khun, lastCallTime, localizedDate, nameGap, localizedTime, pendingCall, savePendingCall, stages, textTemplate } from './next-step-helpers';
 import { useKeyboardOpen } from './keyboard';
-import { CloseForm, QuoteForm, VisitForm } from './next-step-forms';
+import { CloseForm, QuoteForm, VisitForm, type VisitDraft } from './next-step-forms';
 import { signalGroup } from './signal-state';
 
 type Flow = 'calling' | 'text' | 'visit' | 'quote' | 'close' | null;
@@ -27,6 +27,9 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
   const [manualCopy, setManualCopy] = useState('');
   const keyboard = useKeyboardOpen();
   const card = useRef<HTMLElement>(null);
+  // Memory only, scoped to this keyed enquiry component. A call hand-off unmounts the forms;
+  // account changes, withdrawal and leaving the enquiry destroy these unsaved drafts.
+  const [drafts, setDrafts] = useState<{ visit?: VisitDraft; quote?: string }>({});
   const firstName = item.homeownerName.trim().split(/\s+/)[0] || item.reference;
   const t = (th: string, english: string) => en ? english : th;
   const group = signalGroup(item);
@@ -49,7 +52,9 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       const pending = pendingCall(item.id);
       if (pending === 'expired') { setFlow(f => f === 'calling' ? null : f); return; }
       if (!pending) return; // Storage may be unavailable; keep any in-memory question.
-      setFlow('calling');
+      // Restoring a pending question must not replace a text, visit or quote the installer
+      // is editing when a call or another app interrupts them.
+      setFlow(current => current ?? 'calling');
       clearTimeout(timer); timer = setTimeout(restore, pending.remaining + 20);
     }
     restore();
@@ -60,18 +65,18 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
 
   useEffect(() => {
     if (!undo) return;
-    const timer = setTimeout(() => setUndo(null), Math.max(0, undo.until - Date.now()));
+    const timer = setTimeout(() => setUndo(null), Math.max(0, undo.until - performance.now()));
     return () => clearTimeout(timer);
   }, [undo]);
 
   useEffect(() => {
     if (!flow) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { if (flow === 'calling') clearPendingCall(); setFlow(null); card.current?.focus({preventScroll:true}); }
+      if (event.key === 'Escape') { if (flow === 'calling') clearPendingCall(item.id); setFlow(null); card.current?.focus({preventScroll:true}); }
     };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [flow]);
+  }, [flow, item.id]);
 
   function focusCard() {
     requestAnimationFrame(() => { card.current?.focus({preventScroll:true}); card.current?.scrollIntoView({block:'nearest', behavior:'instant'}); });
@@ -85,17 +90,27 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
     setAttempted(afterCall); setMessage(textTemplate(firstName, companyName, afterCall, en)); setError(''); setFlow('text'); focusCard();
   }
   function changeFlow(next: Flow) { setError(''); setFlow(next); }
+  function clearDraft(kind: 'visit' | 'quote') { setDrafts(current => ({ ...current, [kind]: undefined })); }
+  function cancelForm(kind: 'visit' | 'quote') { clearDraft(kind); changeFlow(null); }
   async function save(body: InstallerPortalAction, label: string, after?: () => void) {
     if (disabled) return;
     setError('');
+    const started = performance.now();
     const result = await action(body);
     if (!result.ok) {
       // Keep the installer in the same step, with the reason beside the button they pressed.
       setError(result.message || t('บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง', 'Couldn’t save. Please try again.'));
       return;
     }
-    clearPendingCall(); setManualCopy(''); setFlow(null); setFeedback('');
-    if (result.undoId && result.undoExpiresAt) setUndo({id:result.undoId, until: Date.parse(result.undoExpiresAt), label});
+    clearPendingCall(item.id); setManualCopy(''); setFlow(null); setFeedback('');
+    if (body.action === 'report-outcome') {
+      if (body.siteVisitAt !== undefined) clearDraft('visit');
+      if (body.quoteAmountThb !== undefined) clearDraft('quote');
+    }
+    // A fast or slow phone clock must not change the server's Undo window. Start before
+    // the request so network and refresh time are deducted, rather than granting extra time.
+    const until = started + (result.undoWindowMs ?? 0);
+    if (result.undoId && Number.isFinite(until) && until > performance.now()) setUndo({id:result.undoId, until, label});
     else { setUndo(null); setFeedback(label); }
     after?.();
   }
@@ -107,7 +122,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
     if (!undo || disabled) return;
     const result = await action({action:'undo-activity', deliveryId:item.id, undoId:undo.id});
     setUndo(null);
-    if (result.ok) { clearPendingCall(); setFlow(null); setError(''); setFeedback(t('เลิกทำแล้ว', 'Change undone')); }
+    if (result.ok) { clearPendingCall(item.id); setFlow(null); setError(''); setFeedback(t('เลิกทำแล้ว', 'Change undone')); }
     else setError(result.message || t('เลิกทำไม่สำเร็จ ใช้ขั้นตอนด้านล่างเพื่อเปลี่ยนกลับ', 'Couldn’t undo. Use the stages below to change it back.'));
   }
   async function copy(value: string, label: string) {
@@ -138,14 +153,14 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       <button disabled={disabled} onClick={() => log('call-spoke', t('บันทึกว่าได้คุยแล้ว','Call recorded'))}><Check/>{t('ได้คุยแล้ว','Spoke with them')}</button>
       <button disabled={disabled} onClick={() => log('call-no-answer', t('บันทึกว่าไม่รับสาย','No answer recorded'), () => openText(true))}><PhoneMissed/>{t('ไม่รับสาย','No answer')}</button>
       <button disabled={disabled} onClick={() => log('call-wrong', t('บันทึกว่าเบอร์ผิด','Wrong number recorded'), onWrongNumber)}><PhoneOff/>{t('เบอร์ผิด','Wrong number')}</button>
-    </div><div className="ns-links"><button onClick={() => {clearPendingCall(); changeFlow(null);}}>{t('ยังไม่ได้โทร','I didn’t call')}</button></div></>, t('ผลการโทรเป็นอย่างไร?','How did the call go?'), t('กำลังโทรหา ' + thaiPhone(phone) + ' วางสายแล้วกลับมาบันทึกผลที่นี่','Your phone is calling ' + thaiPhone(phone) + '. Come back here when you hang up.'));
+    </div><div className="ns-links"><button onClick={() => {clearPendingCall(item.id); changeFlow(null);}}>{t('ยังไม่ได้โทร','I didn’t call')}</button></div></>, t('ผลการโทรเป็นอย่างไร?','How did the call go?'), t('กำลังโทรหา ' + thaiPhone(phone) + ' วางสายแล้วกลับมาบันทึกผลที่นี่','Your phone is calling ' + thaiPhone(phone) + '. Come back here when you hang up.'));
   } else if (step === 'text') {
     content = active(<><label className="ns-field">{t('ข้อความ','Message')}<textarea rows={6} value={message} onChange={e => setMessage(e.target.value)} /></label><div className="ns-actions">
       <a className="ns-primary" href={hasPhone ? 'sms:' + phone + '?body=' + encodeURIComponent(message) : undefined} aria-disabled={disabled || !hasPhone} onClick={e => { if (disabled || !hasPhone) e.preventDefault(); else log('text', t('เปิดแอปข้อความแล้ว','Opened Messages')); }}><MessageSquare/>{t('เปิดแอปข้อความ','Open Messages')}</a>
       <button onClick={() => void copy(message, t('คัดลอกข้อความแล้ว','Text copied'))}><Copy/>{t('คัดลอกข้อความ','Copy text')}</button></div><div className="ns-links"><button onClick={() => changeFlow(null)}>{attempted ? t('ข้าม','Skip') : t('ยกเลิก','Cancel')}</button></div></>,
       t('ส่ง SMS ถึง' + khun(firstName),'Text ' + firstName), attempted ? t('ไม่มีผู้รับสาย ส่งข้อความสั้น ๆ ให้' + khun(firstName) + nameGap(firstName) + 'รู้ว่าใครโทรมา จะได้รับสายครั้งต่อไป','No answer. A short text tells ' + firstName + ' who’s calling, so they pick up next time.') : t('ส่งจากโทรศัพท์ของคุณเอง แก้ไขข้อความได้ก่อนส่ง','Sent from your own phone. Edit it before you send.'));
   } else if (step === 'visit' || step === 'contacted') {
-    content = active(<VisitForm en={en} disabled={disabled} saved={item.siteVisitAt} now={now} onCancel={() => changeFlow(null)} onQuote={() => changeFlow('quote')} onClose={() => changeFlow('close')} onSave={siteVisitAt => void save({action:'report-outcome',deliveryId:item.id,outcome:'site_visit',revision,siteVisitAt}, t('บันทึกนัดหมายแล้ว','Visit booked'))}/>,
+    content = active(<VisitForm en={en} disabled={disabled} saved={item.siteVisitAt} now={now} draft={drafts.visit} onDraft={visit => setDrafts(current => ({ ...current, visit }))} onCancel={() => cancelForm('visit')} onQuote={() => changeFlow('quote')} onClose={() => changeFlow('close')} onSave={siteVisitAt => void save({action:'report-outcome',deliveryId:item.id,outcome:'site_visit',revision,siteVisitAt}, t('บันทึกนัดหมายแล้ว','Visit booked'))}/>,
       t('นัดสำรวจหน้างาน','Book a site visit'), t('เลือกวันและเวลาที่ตกลงกับ' + khun(firstName),'Pick the day and time you agreed with ' + firstName + '.'));
   } else if (step === 'site_visit') {
     const future = item.siteVisitAt && Date.parse(item.siteVisitAt) >= now;
@@ -154,7 +169,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       <button disabled={disabled} onClick={onTechnician}><Users/>{t('ส่งให้ช่าง','Send to a technician')}</button></div><div className="ns-links"><button onClick={() => changeFlow('visit')}>{item.siteVisitAt ? t('เปลี่ยนเวลานัด','Change visit time') : t('เพิ่มวันและเวลา','Add the day and time')}</button>{closeButton}</div></>,
       item.siteVisitAt ? t('นัดสำรวจ ' + localizedTime(item.siteVisitAt,en),'Visit on ' + localizedTime(item.siteVisitAt,en)) : t('นัดสำรวจแล้ว','Site visit booked'), future ? t('เพิ่มนัดหมายในปฏิทินและส่งรายละเอียดให้ทีมงาน','Add it to your calendar and send the details to your technician.') : t('หากสำรวจแล้ว บันทึกใบเสนอราคาเมื่อส่งให้ลูกค้า','Visit done? Record the quote when you send it.'));
   } else if (step === 'quote') {
-    content = active(<QuoteForm en={en} disabled={disabled} amount={item.quoteAmountThb} estimate={item.estimate?.installedCostThb} onCancel={() => changeFlow(null)} onSave={quoteAmountThb => void save({action:'report-outcome',deliveryId:item.id,outcome:'quoted',revision,quoteAmountThb}, t('บันทึกใบเสนอราคาแล้ว','Quote recorded'))}/>,
+    content = active(<QuoteForm en={en} disabled={disabled} amount={item.quoteAmountThb} estimate={item.estimate?.installedCostThb} draft={drafts.quote} onDraft={quote => setDrafts(current => ({ ...current, quote }))} onCancel={() => cancelForm('quote')} onSave={quoteAmountThb => void save({action:'report-outcome',deliveryId:item.id,outcome:'quoted',revision,quoteAmountThb}, t('บันทึกใบเสนอราคาแล้ว','Quote recorded'))}/>,
       t('บันทึกใบเสนอราคา','Record the quote'), t('เพิ่มยอดเพื่อดูมูลค่างานที่อยู่ระหว่างติดตาม','Adding the amount shows what’s in your pipeline.'));
   } else if (step === 'quoted') {
     const amount = item.quoteAmountThb == null ? '' : '฿' + item.quoteAmountThb.toLocaleString(en ? 'en-GB' : 'th-TH');
