@@ -107,9 +107,17 @@ public final class InstallerActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        // Android can leave document.visibilityState visible while another app covers this WebView.
+        // Give dirty notes a chance to flush before the activity is suspended.
+        publishEvent("installer-background");
         super.onPause();
         // Persist the secure session cookie before the system can stop the process.
         CookieManager.getInstance().flush();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        publishEvent("installer-foreground");
     }
 
     @Override public void onConfigurationChanged(Configuration configuration) {
@@ -119,9 +127,17 @@ public final class InstallerActivity extends Activity {
         if (web != null) {
             web.getSettings().setTextZoom(Math.round(configuration.fontScale * 100));
             web.requestLayout();
+            publishEvent("installer-text-size-change");
         }
         if (root != null) root.requestApplyInsets();
         if (errorView != null) showError(failure, httpStatus);
+    }
+
+    private void publishEvent(String event) {
+        if (web == null || links == null) return;
+        URI page = parse(web.getUrl());
+        if (page == null || !links.isPortal(page)) return;
+        web.evaluateJavascript("window.dispatchEvent(new Event('" + event + "'));", null);
     }
 
     private void publishKeyboard() {

@@ -155,4 +155,20 @@ public final class InstallerActivityTest extends ActivityInstrumentationTestCase
             assertEquals(open ? "\"open\"" : "\"closed\"", state.get());
         }
     }
+
+    public void testLifecycleAndTextSizeChangesReachThePage() throws Throwable {
+        getActivity();
+        loadDraft();
+        javascript("window.nativeEvents=[];['installer-background','installer-foreground','installer-text-size-change'].forEach(name=>window.addEventListener(name,()=>nativeEvents.push(name)))");
+        runTestOnUiThread(() -> getInstrumentation().callActivityOnPause(getActivity()));
+        try {
+            assertEquals("A backgrounded WebView may remain document-visible; notify dirty-note saving explicitly",
+                    "\"installer-background\"", javascript("nativeEvents.join(',')"));
+        } finally {
+            runTestOnUiThread(() -> getInstrumentation().callActivityOnResume(getActivity()));
+        }
+        runTestOnUiThread(() -> getActivity().onConfigurationChanged(new Configuration(getActivity().getResources().getConfiguration())));
+        assertEquals("3", javascript("nativeEvents.length"));
+        assertEquals("\"installer-background,installer-foreground,installer-text-size-change\"", javascript("nativeEvents.join(',')"));
+    }
 }
