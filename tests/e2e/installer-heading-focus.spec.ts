@@ -6,28 +6,34 @@ test.use({serviceWorkers: 'block'});
 // Reproduce a slow phone: render the form, but deliver its queued heading-focus
 // animation frame only after the installer starts editing.
 async function delayHeadingFrames(page: Page) {
-  await page.addInitScript(() => {
-    const request = window.requestAnimationFrame.bind(window);
-    const cancel = window.cancelAnimationFrame.bind(window);
-    const pending = new Map<number, () => void>();
-    let released = false;
-    window.requestAnimationFrame = callback => {
-      const id = request(time => {
-        if (!released && document.getElementById('installer-page-title')) pending.set(id, () => callback(time));
-        else callback(time);
+  // The fixture clock replaces RAF during page initialization in Chromium.
+  // Install after that initialization, before the response can render a heading.
+  await page.route('**/api/installer/portal**', async route => {
+    if (route.request().method() === 'GET') await page.evaluate(() => {
+      if ('pendingHeadingFrames' in window) return;
+      const request = window.requestAnimationFrame.bind(window);
+      const cancel = window.cancelAnimationFrame.bind(window);
+      const pending = new Map<number, () => void>();
+      let released = false;
+      window.requestAnimationFrame = callback => {
+        const id = request(time => {
+          if (!released && document.getElementById('installer-page-title')) pending.set(id, () => callback(time));
+          else callback(time);
+        });
+        return id;
+      };
+      window.cancelAnimationFrame = id => { pending.delete(id); cancel(id); };
+      Object.assign(window, {
+        pendingHeadingFrames: () => pending.size,
+        releaseHeadingFrames: () => {
+          released = true;
+          const callbacks = [...pending.values()];
+          pending.clear();
+          for (const callback of callbacks) callback();
+        },
       });
-      return id;
-    };
-    window.cancelAnimationFrame = id => { pending.delete(id); cancel(id); };
-    Object.assign(window, {
-      pendingHeadingFrames: () => pending.size,
-      releaseHeadingFrames: () => {
-        released = true;
-        const callbacks = [...pending.values()];
-        pending.clear();
-        for (const callback of callbacks) callback();
-      },
     });
+    await route.fallback();
   });
 }
 
@@ -41,8 +47,8 @@ async function releaseHeadingFrames(page: Page) {
 
 for (const lang of ['th', 'en'] as const) {
   test(`a delayed route heading does not interrupt the visit date in ${lang}`, async ({page}) => {
-    await delayHeadingFrames(page);
     const {actions} = await mockSignalPortal(page, 'approved', lang);
+    await delayHeadingFrames(page);
     await page.goto(`/installers/app/enquiry/${signalId(33)}?lang=${lang}&tab=active`);
     const card = page.getByRole('region', {name: lang === 'en' ? 'Next step' : 'ขั้นต่อไป'});
     const date = card.getByLabel(lang === 'en' ? 'Another date' : 'เลือกวันอื่น', {exact: true});
@@ -61,8 +67,8 @@ for (const lang of ['th', 'en'] as const) {
 }
 
 test('a delayed route heading does not interrupt enquiry search', async ({page}) => {
-  await delayHeadingFrames(page);
   await mockSignalPortal(page, 'approved', 'en');
+  await delayHeadingFrames(page);
   await page.goto('/installers/app?lang=en');
   const search = page.getByRole('searchbox');
   await expect(search).toBeVisible();
@@ -74,8 +80,8 @@ test('a delayed route heading does not interrupt enquiry search', async ({page})
 });
 
 test('a delayed route heading still receives focus when nobody starts editing', async ({page}) => {
-  await delayHeadingFrames(page);
   await mockSignalPortal(page, 'approved', 'en');
+  await delayHeadingFrames(page);
   await page.goto('/installers/app?lang=en');
   const heading = page.getByRole('heading', {level: 1, name: 'Enquiries'});
   await expect(heading).toBeVisible();
