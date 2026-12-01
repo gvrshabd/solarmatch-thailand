@@ -64,3 +64,7 @@
 .installer-entry .entry-password .tx { width: 100%; box-sizing: border-box; padding-inline-end: 6.5rem; }
 .installer-entry .entry-reveal { position: absolute; inset-block: .25rem; inset-inline-end: .25rem; display: inline-flex; align-items: center; gap: .35rem; min-width: 48px; padding: 0 .85rem; border: 0; border-radius: 999px; background: #e7ece1; color: var(--sm-pine, #142D26); font: inherit; font-weight: 650; cursor: pointer; }
 .installer-entry .entry-reveal:focus-visible { outline: 3px solid var(--sm-green, #137A50); outline-offset: 2px; }
+/* Keep the editable text area usable when the reveal control grows with text. */
+html[data-large-text] .installer-entry .entry-password > div { display: grid; gap: .375rem; }
+html[data-large-text] .installer-entry .entry-password .tx { padding-inline-end: 1rem; }
+html[data-large-text] .installer-entry .entry-reveal { position: static; justify-self: end; min-height: 3rem; padding: .375rem .85rem; }
