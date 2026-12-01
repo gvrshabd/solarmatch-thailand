@@ -8,9 +8,13 @@ test.use({serviceWorkers: 'block'});
 async function delayHeadingFrames(page: Page) {
   // The fixture clock replaces RAF during page initialization in Chromium.
   // Install after that initialization, before the response can render a heading.
+  let installed = false;
   await page.route('**/api/installer/portal**', async route => {
-    if (route.request().method() === 'GET') await page.evaluate(() => {
-      if ('pendingHeadingFrames' in window) return;
+    if (route.request().method() !== 'GET' || installed) return route.fallback();
+    // Claim installation before awaiting page code. Later refreshes can arrive
+    // during teardown and must not evaluate against the closing page.
+    installed = true;
+    await page.evaluate(() => {
       const request = window.requestAnimationFrame.bind(window);
       const cancel = window.cancelAnimationFrame.bind(window);
       const pending = new Map<number, () => void>();
