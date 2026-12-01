@@ -136,6 +136,8 @@
 .signal .a-split{display:grid}
 @media(min-width:1000px){.signal .a-split{grid-template-columns:380px minmax(0,1fr);min-height:calc(100vh - var(--pb))}}
 .signal .a-list{padding:16px var(--gr) 0 var(--gl);display:grid;gap:12px;align-content:start}
+.signal .inbox-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+.signal .inbox-pagination .btn{min-height:48px;white-space:normal;flex:1 1 120px}
 @media(min-width:1000px){.signal .a-list{padding:20px 18px;border-right:1px solid var(--sm-line);background:var(--sm-white);position:sticky;top:0;height:calc(100vh - var(--pb));overflow-y:auto}}
 .signal .lhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .signal .lhead .who b{display:block;font-size:15px}
