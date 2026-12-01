@@ -166,3 +166,7 @@
 .signal .store-app-credits h2{margin-top:0}
 /* An empty inbox explains itself in readable type rather than a faint footnote. */
 .installer-app-workspace .a-list .empty{margin:12px 0;padding:28px 20px;border-radius:24px;background:#fff;border:1px dashed var(--sm-line-2,#cfd6cc);color:var(--sm-pine,#142D26);font-size:1.0625rem;line-height:1.6;text-align:center}
+/* Native text zoom enlarges fixed-pixel headings too. Let the title wrap before
+   it pushes the account menu and the mobile layout viewport off the screen. */
+.installer-app-workspace .phead h1{min-width:0;overflow-wrap:anywhere}
+.installer-app-workspace .phead .acct{flex-shrink:0}

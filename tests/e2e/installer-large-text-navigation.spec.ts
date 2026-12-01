@@ -23,13 +23,14 @@ for(const width of [320,390])for(const lang of ['th','en'] as const)test(`naviga
       const range=document.createRange();range.selectNodeContents(label);
       const text=range.getBoundingClientRect(),box=link.getBoundingClientRect();
       return {label:label.textContent,font:parseFloat(getComputedStyle(label).fontSize),
-        textLeft:text.left,textRight:text.right,boxLeft:box.left,boxRight:box.right,width:innerWidth};
+        textLeft:text.left,textRight:text.right,boxLeft:box.left,boxRight:box.right};
     }));
     for(const frame of frames){
       expect(frame.font).toBe(28); // Preserve doubled .875rem text; no font-size cap.
-      if(frame.textLeft<frame.boxLeft-1||frame.textRight>frame.boxRight+1||frame.boxLeft<0||frame.boxRight>frame.width)
+      if(frame.textLeft<frame.boxLeft-1||frame.textRight>frame.boxRight+1||frame.boxLeft<0||frame.boxRight>width)
         failures.push(`${view}/${frame.label}: text ${frame.textLeft}..${frame.textRight}, link ${frame.boxLeft}..${frame.boxRight}`);
     }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if(process.env.INSTALLER_LARGE_TEXT_SCREENS){
       const dir=join(process.env.INSTALLER_LARGE_TEXT_SCREENS,lang);mkdirSync(dir,{recursive:true});
       await page.screenshot({path:join(dir,`${view}-${width}-200.png`),animations:'disabled'});
