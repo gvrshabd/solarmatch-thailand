@@ -118,14 +118,22 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
  }
  useLayoutEffect(()=>{
   if(!appMode||!data)return;
-  let running=false,alive=true;
+  let running=false,queued=false,alive=true;
   const refresh=async()=>{
-   if(document.visibilityState==='hidden'||busyRef.current||running)return;
+   if(!alive||document.visibilityState==='hidden'||busyRef.current)return;
+   if(running){queued=true;return;}
    running=true;
-   try{await load(true);if(alive)setRefreshError('');}
+   const account=identity.current,sequence=loadSequence.current+1;
+   let current=true;
+   try{current=!!await load(true);if(alive)setRefreshError('');}
    // Thai draft: needs native review. Keep memory-only edits available on a poor connection.
    catch{if(alive)setRefreshError(t('อัปเดตข้อมูลล่าสุดไม่ได้ ข้อความที่กำลังแก้ยังอยู่ ระบบจะลองใหม่เมื่อเชื่อมต่อได้','Couldn’t refresh the latest details. Your edits are still here. We’ll retry when connected.'));}
-   finally{running=false;}
+   finally{
+    running=false;
+    // A reconnect may be newer than the response in flight. Coalesce its signals,
+    // but never restart a retired request or an account that has signed out.
+    if(queued){queued=false;if(alive&&current&&sequence===loadSequence.current&&identity.current===account)void refresh();}
+   }
   };
   const update=()=>{void refresh();};
   document.addEventListener('visibilitychange',update);

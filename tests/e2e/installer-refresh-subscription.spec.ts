@@ -1,6 +1,9 @@
 import {expect,test,type Page} from '@playwright/test';
 import {mockSignalPortal,signalId} from './signal-fixtures';
 
+// The real offline worker is covered separately; keep these API fixtures intercepted.
+test.use({serviceWorkers:'block'});
+
 async function probe(page:Page){
   await page.addInitScript(()=>{
     const history:unknown[]=[];
