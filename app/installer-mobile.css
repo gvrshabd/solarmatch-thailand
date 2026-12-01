@@ -131,9 +131,15 @@
   .installer-app-workspace .a-detail .dperson h1 { font-size: clamp(1.875rem, 6vw, 2.5rem); }
   .installer-app-workspace .dperson { column-gap: .75rem; row-gap: .55rem; }
   .installer-app-workspace .dperson .wait { margin-left: 0; }
-  .installer-app-workspace .tabbar a { min-height: 48px; font-size: .875rem; line-height: 1.35; }
+  .installer-app-workspace .tabbar a { min-width: 0; grid-template-columns: minmax(0,1fr); min-height: 48px; font-size: .875rem; line-height: 1.35; }
+  .installer-app-workspace .tabbar a > span { max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+  /* Enlarged labels may use two lines; the last control must scroll clear of them. */
+  .signal.installer-app-workspace main { padding-bottom: max(96px,calc(3.55rem + 12px + env(safe-area-inset-bottom,0px))); }
   .installer-app-workspace .tabbar a[aria-current=page] { background: var(--sm-sage); border-radius: 14px; }
   .installer-app-workspace .tabbar em { font-size: .75rem; }
+  .installer-app-workspace .atile { padding-block: .5em; }
+  .installer-app-workspace .atile > span { min-width: 0; overflow-wrap: anywhere; }
+  .installer-app-workspace .atile .i { flex: none; }
   .installer-app-workspace .btn { min-height: 48px; white-space: normal; text-align: center; max-width: 100%; line-height: 1.35; }
   .installer-app-workspace .btn.sm, .installer-app-workspace .notice .btn { min-height: 48px; font-size: .9375rem; }
   .installer-app-workspace .stepper button, .installer-app-workspace .lang button { min-width: 48px; min-height: 48px; }
