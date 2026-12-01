@@ -32,6 +32,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
  const [en,setEn]=useState(false),[data,setData]=useState<InstallerPortalData|null>(null);
  const [loadedDetailId,setLoadedDetailId]=useState<string>();
  const [view,setView]=useState<SignalView>('inbox'),[tab,setTab]=useState<SignalTab>('waiting'),[query,setQuery]=useState('');
+ const [navigationFocusVersion,setNavigationFocusVersion]=useState(0);
  const [loaded,setLoaded]=useState(false),[routeReady,setRouteReady]=useState(false),[unavailable,setUnavailable]=useState(false);
  const [disconnected,setDisconnected]=useState(false),[savedRefreshFailed,setSavedRefreshFailed]=useState(false);
  const [refreshError,setRefreshError]=useState('');
@@ -193,6 +194,9 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
   if(target.pathname!==basePath){window.location.assign(target.href);return;}
   setView(signalView(target.searchParams.get('view')));setTab(signalTab(target.searchParams.get('tab')));
   window.history[replace?'replaceState':'pushState']({},'',url);
+  // Selecting the current tab is still explicit navigation. Reuse the guarded,
+  // cancellable route announcement even when its view value did not change.
+  setNavigationFocusVersion(version=>version+1);
  }
  const navigate=(next:SignalView)=>{void go(basePath+'?view='+next+'&lang='+(en?'en':'th'));};
  const changeLanguage=(english:boolean)=>{setEn(english);if(appMode){try{localStorage.setItem(appLanguageKey,english?'en':'th');}catch{/* Preference storage can be disabled. */}}const url=new URL(window.location.href);url.searchParams.set('lang',english?'en':'th');window.history.replaceState({},'',url);};
@@ -205,7 +209,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
   // A query filters the list without stealing focus or replacing the selected record on every keystroke.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[routeReady,data,view,tab,deliveryId,detailPending]);
- useEffect(()=>scheduleHeadingFocus(()=>document.getElementById('installer-page-title')),[view,deliveryId,loaded]);
+ useEffect(()=>scheduleHeadingFocus(()=>document.getElementById('installer-page-title')),[view,deliveryId,loaded,navigationFocusVersion]);
  useEffect(()=>{
   const close=(e:Event)=>{for(const menu of document.querySelectorAll<HTMLDetailsElement>('.signal details.acct[open]'))if(e instanceof KeyboardEvent?e.key==='Escape':!menu.contains(e.target as Node)){menu.open=false;if(e instanceof KeyboardEvent)menu.querySelector<HTMLElement>('summary')?.focus();}};
   document.addEventListener('click',close,true);document.addEventListener('keydown',close);return()=>{document.removeEventListener('click',close,true);document.removeEventListener('keydown',close);};

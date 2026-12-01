@@ -93,3 +93,22 @@ test('a delayed route heading still receives focus when nobody starts editing', 
   await releaseHeadingFrames(page);
   await expect(heading).toBeFocused();
 });
+
+for (const basePath of ['/installers', '/installers/app']) for (const lang of ['th', 'en'] as const) {
+  test(`selecting the current enquiry tab announces its heading in ${lang} at ${basePath}`, async ({page}) => {
+    await mockSignalPortal(page, 'approved', lang);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto(`${basePath}?view=inbox&lang=${lang}`);
+    const heading = page.locator('#installer-page-title');
+    await expect(heading).toBeFocused();
+    const currentTab = page.locator('nav:visible a[aria-current="page"]');
+    await expect(currentTab).toHaveCount(1);
+    // Keyboard users can select the current tab again; no route-state value
+    // changes, but that explicit navigation still needs its heading announced.
+    await currentTab.focus();
+    await expect(currentTab).toBeFocused();
+    await currentTab.press('Enter');
+    await expect(heading).toBeFocused();
+    await expect(currentTab).toHaveAttribute('aria-current', 'page');
+  });
+}
