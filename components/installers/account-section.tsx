@@ -26,8 +26,8 @@ export function InstallerAccountSection({ en, email, hasCompany, busy, onSignOut
       <div className="in">
         <p>{t('การลบบัญชีจะลบชื่อ อีเมล และรหัสผ่านของคุณทันที คุณจะออกจากระบบในทุกอุปกรณ์และเข้าสู่ระบบด้วยบัญชีนี้อีกไม่ได้ การลบนี้ย้อนกลับไม่ได้',
           'Deleting your account erases your name, email and password straight away. You’ll be signed out on every device and can’t sign in with this account again. This can’t be undone.')}</p>
-        {hasCompany && <p>{t('หากคุณเป็นสมาชิกคนสุดท้ายของบริษัท บริษัทจะหยุดรับคำขอใหม่และยกเลิกการแจ้งเตือน LINE ทีม SolarMatch จะตรวจสอบเครดิตที่ซื้อแล้วแต่ยังไม่ได้ใช้ ประวัติการซื้อ การใช้เครดิต และคำร้องของบริษัทจะเก็บไว้ตามที่กฎหมายและบัญชีกำหนด หากยังมีสมาชิกคนอื่น บริษัทจะใช้งานต่อได้ตามปกติ',
-          'If you’re your company’s last member, the company stops receiving new enquiries and its LINE alerts are disconnected. SolarMatch will review any purchased credits that haven’t been used. The company’s purchase, credit and claim records are kept where law and accounting require. If other members remain, the company carries on as normal.')}</p>}
+        {hasCompany && <p>{t('หากไม่มีเจ้าของบัญชีบริษัทเหลืออยู่ บริษัทจะหยุดรับคำขอใหม่ ยกเลิกการแจ้งเตือน LINE และเพิกถอนลิงก์เข้าถึงของทีมงาน ทีม SolarMatch จะตรวจสอบบริษัทและเครดิตที่ซื้อแล้วแต่ยังไม่ได้ใช้ โดยไม่เปลี่ยนสมาชิกคนอื่นเป็นเจ้าของบัญชีอัตโนมัติ ประวัติการซื้อ การใช้เครดิต และคำร้องของบริษัทจะเก็บไว้ตามที่กฎหมายและบัญชีกำหนด หากยังมีเจ้าของบัญชีคนอื่น บริษัทจะใช้งานต่อได้ตามปกติ',
+          'If no company account owner remains, new enquiries stop, LINE alerts are disconnected and staff access links are revoked. SolarMatch will review the company and unused purchased credits. Other members are not automatically made owners. The company’s purchase, credit and claim records are kept where law and accounting require. If another owner remains, the company carries on as normal.')}</p>}
         <form className="form" onSubmit={async event => {
           event.preventDefault();
           if (disabled) return;

@@ -32,9 +32,9 @@ export default async function DeleteInstallerAccount({ searchParams }: { searchP
           <li>{t('การเป็นสมาชิกบริษัทของคุณ', 'Your membership of your company')}</li>
           <li>{t('อีเมลของคุณในบันทึกการทำงาน ซึ่งจะถูกแทนด้วยรหัสอ้างอิงที่ไม่แสดงชื่อหรืออีเมล', 'Your email address in activity records, which is replaced with a coded ID that shows neither your name nor your email')}</li>
         </ul>
-        <h2 className="h3">{t('หากคุณเป็นสมาชิกคนสุดท้ายของบริษัท', 'If you’re your company’s last member')}</h2>
-        <p>{t('บริษัทจะหยุดรับคำขอใหม่และยกเลิกการแจ้งเตือน LINE ทีม SolarMatch จะตรวจสอบเครดิตที่ซื้อแล้วแต่ยังไม่ได้ใช้',
-          'The company stops receiving new enquiries and its LINE alerts are disconnected. SolarMatch will review any purchased credits that haven’t been used.')}</p>
+        <h2 className="h3">{t('หากไม่มีเจ้าของบัญชีบริษัทเหลืออยู่', 'If no company account owner remains')}</h2>
+        <p>{t('บริษัทจะหยุดรับคำขอใหม่ ยกเลิกการแจ้งเตือน LINE และเพิกถอนลิงก์เข้าถึงของทีมงาน ทีม SolarMatch จะตรวจสอบบริษัทและเครดิตที่ซื้อแล้วแต่ยังไม่ได้ใช้ โดยไม่เปลี่ยนสมาชิกคนอื่นเป็นเจ้าของบัญชีอัตโนมัติ',
+          'New enquiries stop, LINE alerts are disconnected and staff access links are revoked. SolarMatch will review the company and unused purchased credits. Other members are not automatically made owners.')}</p>
         <h2 className="h3">{t('สิ่งที่เก็บไว้', 'What we keep')}</h2>
         <p>{t('ประวัติการซื้อเครดิต การใช้เครดิต คำร้อง และคำขอที่ได้รับเป็นของบริษัท การลบบัญชีของคุณจึงไม่ลบข้อมูลเหล่านี้ เราเก็บไว้เท่าที่กฎหมายภาษี บัญชี หรือข้อกำหนดทางกฎหมายอื่นกำหนดเท่านั้น',
           'The company’s credit purchases, credit use, claims and received enquiries belong to the company, so deleting your account doesn’t delete them. We keep them only for as long as tax, accounting or other legal obligations require.')}</p>
