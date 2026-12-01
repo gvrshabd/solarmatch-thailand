@@ -7,7 +7,7 @@ import { thaiPhone } from '@/lib/installer/presentation';
 import type { InstallerAction } from './action-result';
 import { calendarFile, clearPendingCall, closeReasons, khun, lastCallTime, localizedDate, nameGap, localizedTime, pendingCall, savePendingCall, stages, textTemplate } from './next-step-helpers';
 import { useKeyboardOpen } from './keyboard';
-import { CloseForm, QuoteForm, VisitForm, type VisitDraft } from './next-step-forms';
+import { CloseForm, QuoteForm, VisitForm, type VisitDraft, type QuoteDraft } from './next-step-forms';
 import { signalGroup } from './signal-state';
 
 type Flow = 'calling' | 'text' | 'visit' | 'quote' | 'close' | null;
@@ -29,7 +29,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
   const card = useRef<HTMLElement>(null);
   // Memory only, scoped to this keyed enquiry component. A call hand-off unmounts the forms;
   // account changes, withdrawal and leaving the enquiry destroy these unsaved drafts.
-  const [drafts, setDrafts] = useState<{ visit?: VisitDraft; quote?: string }>({});
+  const [drafts, setDrafts] = useState<{ visit?: VisitDraft; quote?: QuoteDraft }>({});
   const firstName = item.homeownerName.trim().split(/\s+/)[0] || item.reference;
   const t = (th: string, english: string) => en ? english : th;
   const group = signalGroup(item);
@@ -160,7 +160,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       <button onClick={() => void copy(message, t('คัดลอกข้อความแล้ว','Text copied'))}><Copy/>{t('คัดลอกข้อความ','Copy text')}</button></div><div className="ns-links"><button onClick={() => changeFlow(null)}>{attempted ? t('ข้าม','Skip') : t('ยกเลิก','Cancel')}</button></div></>,
       t('ส่ง SMS ถึง' + khun(firstName),'Text ' + firstName), attempted ? t('ไม่มีผู้รับสาย ส่งข้อความสั้น ๆ ให้' + khun(firstName) + nameGap(firstName) + 'รู้ว่าใครโทรมา จะได้รับสายครั้งต่อไป','No answer. A short text tells ' + firstName + ' who’s calling, so they pick up next time.') : t('ส่งจากโทรศัพท์ของคุณเอง แก้ไขข้อความได้ก่อนส่ง','Sent from your own phone. Edit it before you send.'));
   } else if (step === 'visit' || step === 'contacted') {
-    content = active(<VisitForm en={en} disabled={disabled} saved={item.siteVisitAt} now={now} draft={drafts.visit} onDraft={visit => setDrafts(current => ({ ...current, visit }))} onCancel={() => cancelForm('visit')} onQuote={() => changeFlow('quote')} onClose={() => changeFlow('close')} onSave={siteVisitAt => void save({action:'report-outcome',deliveryId:item.id,outcome:'site_visit',revision,siteVisitAt}, t('บันทึกนัดหมายแล้ว','Visit booked'))}/>,
+    content = active(<VisitForm en={en} disabled={disabled} revision={revision} saved={item.siteVisitAt} now={now} draft={drafts.visit} onDraft={visit => setDrafts(current => ({ ...current, visit }))} onCancel={() => cancelForm('visit')} onQuote={() => changeFlow('quote')} onClose={() => changeFlow('close')} onSave={(siteVisitAt, revision) => void save({action:'report-outcome',deliveryId:item.id,outcome:'site_visit',revision,siteVisitAt}, t('บันทึกนัดหมายแล้ว','Visit booked'))}/>,
       t('นัดสำรวจหน้างาน','Book a site visit'), t('เลือกวันและเวลาที่ตกลงกับ' + khun(firstName),'Pick the day and time you agreed with ' + firstName + '.'));
   } else if (step === 'site_visit') {
     const future = item.siteVisitAt && Date.parse(item.siteVisitAt) >= now;
@@ -169,7 +169,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       <button disabled={disabled} onClick={onTechnician}><Users/>{t('ส่งให้ช่าง','Send to a technician')}</button></div><div className="ns-links"><button onClick={() => changeFlow('visit')}>{item.siteVisitAt ? t('เปลี่ยนเวลานัด','Change visit time') : t('เพิ่มวันและเวลา','Add the day and time')}</button>{closeButton}</div></>,
       item.siteVisitAt ? t('นัดสำรวจ ' + localizedTime(item.siteVisitAt,en),'Visit on ' + localizedTime(item.siteVisitAt,en)) : t('นัดสำรวจแล้ว','Site visit booked'), future ? t('เพิ่มนัดหมายในปฏิทินและส่งรายละเอียดให้ทีมงาน','Add it to your calendar and send the details to your technician.') : t('หากสำรวจแล้ว บันทึกใบเสนอราคาเมื่อส่งให้ลูกค้า','Visit done? Record the quote when you send it.'));
   } else if (step === 'quote') {
-    content = active(<QuoteForm en={en} disabled={disabled} amount={item.quoteAmountThb} estimate={item.estimate?.installedCostThb} draft={drafts.quote} onDraft={quote => setDrafts(current => ({ ...current, quote }))} onCancel={() => cancelForm('quote')} onSave={quoteAmountThb => void save({action:'report-outcome',deliveryId:item.id,outcome:'quoted',revision,quoteAmountThb}, t('บันทึกใบเสนอราคาแล้ว','Quote recorded'))}/>,
+    content = active(<QuoteForm en={en} disabled={disabled} revision={revision} amount={item.quoteAmountThb} estimate={item.estimate?.installedCostThb} draft={drafts.quote} onDraft={quote => setDrafts(current => ({ ...current, quote }))} onCancel={() => cancelForm('quote')} onSave={(quoteAmountThb, revision) => void save({action:'report-outcome',deliveryId:item.id,outcome:'quoted',revision,quoteAmountThb}, t('บันทึกใบเสนอราคาแล้ว','Quote recorded'))}/>,
       t('บันทึกใบเสนอราคา','Record the quote'), t('เพิ่มยอดเพื่อดูมูลค่างานที่อยู่ระหว่างติดตาม','Adding the amount shows what’s in your pipeline.'));
   } else if (step === 'quoted') {
     const amount = item.quoteAmountThb == null ? '' : '฿' + item.quoteAmountThb.toLocaleString(en ? 'en-GB' : 'th-TH');
