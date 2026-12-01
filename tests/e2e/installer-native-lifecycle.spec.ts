@@ -1,6 +1,30 @@
 import {expect,test} from '@playwright/test';
 import {mockSignalPortal,signalId} from './signal-fixtures';
 
+test('native text zoom updates the compact call dock without DOM style or resize events',async({page})=>{
+  await mockSignalPortal(page,'approved','en');
+  await page.goto(`/installers/app/enquiry/${signalId(39)}?lang=en`);
+  await expect(page.locator('.ns-card')).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-large-text');
+  await expect(page.locator('.ns-dock-name')).toBeVisible();
+  await page.evaluate(()=>{
+    const computed=window.getComputedStyle.bind(window);
+    // Native WebView textZoom changes computed text without changing DOM attributes.
+    window.getComputedStyle=(element,pseudo)=>{
+      const style=computed(element,pseudo);
+      return element!==document.documentElement?style:new Proxy(style,{get(target,key){
+        if(key==='fontSize')return '32px';
+        const value=Reflect.get(target,key,target);
+        return typeof value==='function'?value.bind(target):value;
+      }});
+    };
+    window.dispatchEvent(new Event('installer-text-size-change'));
+  });
+  expect(await page.evaluate(()=>document.documentElement.style.fontSize)).toBe('');
+  await expect(page.locator('html')).toHaveAttribute('data-large-text','');
+  await expect(page.locator('.ns-dock-name')).toBeHidden();
+});
+
 test('native background saves a focused dirty note even while the document remains visible',async({page})=>{
   const {actions,data}=await mockSignalPortal(page,'approved','en');
   await page.goto(`/installers/app/enquiry/${signalId(39)}?lang=en`);
