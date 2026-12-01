@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {Inbox,Mail,X} from 'lucide-react';
 import type {InstallerPortalData,InstallerInboxQuery} from '@/lib/installer/portal-contract';
@@ -15,6 +15,7 @@ import {EnquiryDetail} from './enquiry-detail';
 import {InstallerLanding,SignalLogo} from './landing';
 import {clearInstallerNotesDrafts} from './team-notes';
 import {clearPendingCall} from './next-step-helpers';
+import {scheduleHeadingFocus} from './heading-focus';
 import {emptyEnquiries,enquiryGroup,enquiryHref,inboxDeliveries,PortalInbox,PortalNavigation,SignalListHead,SignalNotice,SignalSetup} from './workspace';
 import {signalTab,signalView,sortedEnquiries,type SignalTab,type SignalView} from './signal-state';
 import type {InstallerAction,NotesNavigationGuard} from './action-result';
@@ -114,7 +115,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
    if(identity.current&&identity.current!==key)clearAccountState();
    identity.current=key;setData(next);setLoadedDetailId(deliveryId);setSavedRefreshFailed(false);setUnavailable(false);setLoaded(true);return next;
  }
- useEffect(()=>{
+ useLayoutEffect(()=>{
   if(!appMode||!data)return;
   let running=false,alive=true;
   const refresh=async()=>{
@@ -192,7 +193,6 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
   if(target.pathname!==basePath){window.location.assign(target.href);return;}
   setView(signalView(target.searchParams.get('view')));setTab(signalTab(target.searchParams.get('tab')));
   window.history[replace?'replaceState':'pushState']({},'',url);
-  requestAnimationFrame(()=>document.getElementById('installer-page-title')?.focus());
  }
  const navigate=(next:SignalView)=>{void go(basePath+'?view='+next+'&lang='+(en?'en':'th'));};
  const changeLanguage=(english:boolean)=>{setEn(english);if(appMode){try{localStorage.setItem(appLanguageKey,english?'en':'th');}catch{/* Preference storage can be disabled. */}}const url=new URL(window.location.href);url.searchParams.set('lang',english?'en':'th');window.history.replaceState({},'',url);};
@@ -205,7 +205,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
   // A query filters the list without stealing focus or replacing the selected record on every keystroke.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[routeReady,data,view,tab,deliveryId,detailPending]);
- useEffect(()=>{requestAnimationFrame(()=>document.getElementById('installer-page-title')?.focus());},[view,deliveryId,loaded]);
+ useEffect(()=>scheduleHeadingFocus(()=>document.getElementById('installer-page-title')),[view,deliveryId,loaded]);
  useEffect(()=>{
   const close=(e:Event)=>{for(const menu of document.querySelectorAll<HTMLDetailsElement>('.signal details.acct[open]'))if(e instanceof KeyboardEvent?e.key==='Escape':!menu.contains(e.target as Node)){menu.open=false;if(e instanceof KeyboardEvent)menu.querySelector<HTMLElement>('summary')?.focus();}};
   document.addEventListener('click',close,true);document.addEventListener('keydown',close);return()=>{document.removeEventListener('click',close,true);document.removeEventListener('keydown',close);};
