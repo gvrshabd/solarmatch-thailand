@@ -132,4 +132,54 @@ describe('self-service installer account deletion',()=>{
       expect(one('SELECT line_user_id FROM solar_company_partners WHERE id=?','synthetic-company-2')?.line_user_id).toBe(`U${'c'.repeat(32)}`);
     }else expect(access).toBeNull();
   });
+
+  it('blocks a staff-link rotation that passed preflight before the final owner deleted',async()=>{
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-10-11T03:00:00.000Z'));
+    const {enquiryId}=await seedLead(fixture.d1());
+    const {allocated}=await allocateEnquiry(fixture.d1(),enquiryId,'fixture',['synthetic-company-2']);
+    expect(allocated).toHaveLength(1);
+    const prepare=fixture.prepare.bind(fixture);let deleted=false;
+    fixture.prepare=((sql:string)=>{
+      const statement=prepare(sql);
+      // Rotation has already authorized the delivery when it awaits the settings read.
+      if(sql.includes('SELECT config_json'))return {...statement,first:async<T>()=>{
+        const value=await statement.first<T>();
+        if(!deleted){deleted=true;await deleteInstallerAccount(fixture.d1(),{id:'owner2',email:'owner2@example.test'},'correct horse battery');}
+        return value;
+      }};
+      return statement;
+    }) as typeof fixture.prepare;
+    const result=await rotateShareLink(fixture.d1(),'synthetic-company-2',allocated[0],'owner2@example.test','http://localhost:3000')
+      .then(()=> 'unexpected_success',error=>error instanceof Error?error.message:'unexpected_error');
+    expect(result).toBe('delivery_unavailable');
+    expect(deleted).toBe(true);
+    expect(count('SELECT COUNT(*) AS n FROM installer_share_tokens WHERE delivery_id=? AND revoked_at IS NULL',allocated[0])).toBe(0);
+  });
+
+  it('keeps ownerless company access closed even if an unrevoked staff token survives another writer',async()=>{
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-10-11T03:00:00.000Z'));
+    const {enquiryId}=await seedLead(fixture.d1());
+    const {allocated}=await allocateEnquiry(fixture.d1(),enquiryId,'fixture',['synthetic-company-2']);
+    const {url}=await rotateShareLink(fixture.d1(),'synthetic-company-2',allocated[0],'owner2@example.test','http://localhost:3000');
+    const token=new URLSearchParams(new URL(url).hash.slice(1)).get('token')!;
+    await deleteInstallerAccount(fixture.d1(),{id:'owner2',email:'owner2@example.test'},'correct horse battery');
+    // Models an in-flight/older writer retaining a capability after the revocation batch.
+    fixture.sqlite.prepare('UPDATE installer_share_tokens SET revoked_at=NULL WHERE delivery_id=?').run(allocated[0]);
+    expect(await readShareLink(fixture.d1(),token)).toBeNull();
+  });
+
+  it('does not return a staff-link projection read just before final-owner deletion',async()=>{
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-10-11T03:00:00.000Z'));
+    const {enquiryId}=await seedLead(fixture.d1());
+    const {allocated}=await allocateEnquiry(fixture.d1(),enquiryId,'fixture',['synthetic-company-2']);
+    const {url}=await rotateShareLink(fixture.d1(),'synthetic-company-2',allocated[0],'owner2@example.test','http://localhost:3000');
+    const token=new URLSearchParams(new URL(url).hash.slice(1)).get('token')!;
+    const batch=fixture.batch.bind(fixture);let deleted=false;
+    fixture.batch=async statements=>{
+      if(!deleted){deleted=true;await deleteInstallerAccount(fixture.d1(),{id:'owner2',email:'owner2@example.test'},'correct horse battery');}
+      return batch(statements);
+    };
+    expect(await readShareLink(fixture.d1(),token)).toBeNull();
+    expect(deleted).toBe(true);
+  });
 });
