@@ -239,7 +239,9 @@ for (const lang of ['th', 'en'] as const) {
     const date = card.getByLabel(lang === 'en' ? 'Another date' : 'เลือกวันอื่น', { exact: true });
     await expect(date).toBeVisible();
     await date.fill('2026-12-15');
+    await expect(date).toHaveValue('2026-12-15');
     await card.getByLabel(lang === 'en' ? 'Time in Thailand' : 'เวลาประเทศไทย').selectOption('14:30');
+    await expect(date).toHaveValue('2026-12-15');
     await card.getByRole('button', { name: lang === 'en' ? 'Save visit' : 'บันทึกนัดหมาย', exact: true }).click();
     expect(actions.at(-1)).toEqual({ action: 'report-outcome', deliveryId: id, outcome: 'site_visit', revision: 0, siteVisitAt: '2026-12-15T07:30:00.000Z' });
   });

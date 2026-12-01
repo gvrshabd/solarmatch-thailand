@@ -23,7 +23,7 @@ describe('workflow acknowledgement timing', () => {
     const { allocated } = await allocateEnquiry(db, lead.enquiryId, 'fixture', [company]);
     const receipt = await changeWorkflow(db, company, 'synthetic-user', allocated[0], { action: 'report-outcome', outcome: 'won', revision: 0 });
     expect(receipt).toMatchObject({ ok: true, undoWindowMs: 6000, undoExpiresAt: '2026-10-11T03:00:06.000Z' });
-    if (!('undoId' in receipt)) throw new Error('Expected a workflow receipt');
+    if (!('undoId' in receipt) || !receipt.undoId) throw new Error('Expected a workflow receipt');
     vi.advanceTimersByTime(6001);
     expect(await undoWorkflow(db, company, 'synthetic-user', allocated[0], receipt.undoId)).toEqual({ error: 'undo_expired_or_changed' });
     expect(fixture.sqlite.prepare('SELECT outcome_status FROM lead_recipient_deliveries WHERE id=?').get(allocated[0])?.outcome_status).toBe('won');

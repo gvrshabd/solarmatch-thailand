@@ -29,7 +29,7 @@ export function VisitForm({ en, disabled, onCancel, saved, now, onSave, onQuote,
       </label>; })}
     </div></fieldset>
     {/* Thai draft: needs native review. Quick dates remain available for one-handed booking. */}
-    <label className="ns-field">{en ? 'Another date' : 'เลือกวันอื่น'}<input type="date" required disabled={disabled} value={day} onChange={e => changeDay(e.target.value)}/></label>
+    <label className="ns-field">{en ? 'Another date' : 'เลือกวันอื่น'}<input type="date" required disabled={disabled} value={day} onInput={e => changeDay(e.currentTarget.value)} onChange={e => changeDay(e.target.value)}/></label>
     <label className="ns-field">{en ? 'Time in Thailand' : 'เวลาประเทศไทย'}<select disabled={disabled} value={time} onChange={e => changeTime(e.target.value)}>{times.sort().map(v => <option key={v}>{v}</option>)}</select></label>
     <button disabled={disabled} type="submit" className="ns-primary">{en ? 'Save visit' : 'บันทึกนัดหมาย'}</button>
     <div className="ns-links"><button type="button" onClick={saved ? onCancel : onQuote}>{saved ? (en ? 'Cancel' : 'ยกเลิก') : (en ? 'Already sent a quote?' : 'ส่งใบเสนอราคาแล้ว?')}</button><button type="button" onClick={onClose}>{en ? 'Close enquiry…' : 'ปิดคำขอ…'}</button></div>
