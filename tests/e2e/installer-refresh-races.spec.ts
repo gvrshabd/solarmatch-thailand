@@ -1,6 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {mockSignalPortal,signalFixture,signalId} from './signal-fixtures';
 
+// Keep synthetic API interceptions deterministic; the real offline-worker case runs separately.
+test.use({serviceWorkers:'block'});
+
 test('a stale foreground read cannot restore customer data after a write returns unauthorized',async({page})=>{
   const {data}=await mockSignalPortal(page,'approved','en');
   let hold=false,started=false,release=()=>{};

@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {Inbox,Mail,X} from 'lucide-react';
-import type {InstallerPortalData} from '@/lib/installer/portal-contract';
+import type {InstallerPortalData,InstallerInboxQuery} from '@/lib/installer/portal-contract';
 import type {InstallerPublicConfig} from '@/lib/installer/public-config';
 import {sharedResidentialLabel} from '@/lib/installer/assessment-display';
 import {deliveryLocation} from '@/lib/installer/presentation';
@@ -15,7 +15,7 @@ import {EnquiryDetail} from './enquiry-detail';
 import {InstallerLanding,SignalLogo} from './landing';
 import {clearInstallerNotesDrafts} from './team-notes';
 import {clearPendingCall} from './next-step-helpers';
-import {emptyEnquiries,enquiryGroup,enquiryHref,PortalInbox,PortalNavigation,SignalListHead,SignalNotice,SignalSetup} from './workspace';
+import {emptyEnquiries,enquiryGroup,enquiryHref,inboxDeliveries,PortalInbox,PortalNavigation,SignalListHead,SignalNotice,SignalSetup} from './workspace';
 import {signalTab,signalView,sortedEnquiries,type SignalTab,type SignalView} from './signal-state';
 import type {InstallerAction,NotesNavigationGuard} from './action-result';
 
@@ -33,6 +33,9 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
  const [view,setView]=useState<SignalView>('inbox'),[tab,setTab]=useState<SignalTab>('waiting'),[query,setQuery]=useState('');
  const [loaded,setLoaded]=useState(false),[routeReady,setRouteReady]=useState(false),[unavailable,setUnavailable]=useState(false);
  const [disconnected,setDisconnected]=useState(false),[savedRefreshFailed,setSavedRefreshFailed]=useState(false);
+ const [refreshError,setRefreshError]=useState('');
+ const [inboxLoading,setInboxLoading]=useState(false),[inboxFailed,setInboxFailed]=useState(false),[inboxPageNumber,setInboxPageNumber]=useState(1);
+ const inboxRequest=useRef<InstallerInboxQuery>({tab:'waiting',query:''}),inboxHistory=useRef<(string|undefined)[]>([undefined]);
  const registrationAvailable=publicConfig.accountsAvailable&&publicConfig.registrationAvailable===true;
  const recoveryAvailable=publicConfig.accountsAvailable&&publicConfig.recoveryAvailable===true;
  const [authMode,setAuthMode]=useState<AuthMode>('login'),[showAuth,setShowAuth]=useState(!!deliveryId),[authSent,setAuthSent]=useState(false);
@@ -47,21 +50,42 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
  const displayMessage=message==='Saved.'||message==='บันทึกแล้ว'?t('บันทึกแล้ว','Saved.'):['Check your email to continue if this account exists.','ตรวจสอบอีเมลเพื่อดำเนินการต่อ หากบัญชีนี้มีอยู่ในระบบ'].includes(message)?t('ตรวจสอบอีเมลเพื่อดำเนินการต่อ หากบัญชีนี้มีอยู่ในระบบ','Check your email to continue if this account exists.'):message;
  useEffect(()=>{document.documentElement.lang=en?'en':'th';},[en]);
  // Android WebView's text size enlarges fonts but not the sizes CSS container queries measure, so flag large text for the stylesheet.
- useEffect(()=>{document.documentElement.toggleAttribute('data-large-text',parseFloat(getComputedStyle(document.documentElement).fontSize)>=18);},[]);
+ useEffect(()=>{
+  const root=document.documentElement;
+  const update=()=>root.toggleAttribute('data-large-text',parseFloat(getComputedStyle(root).fontSize)>=18);
+  update();
+  const observer=new MutationObserver(update);
+  observer.observe(root,{attributes:true,attributeFilter:['style','class']});
+  window.addEventListener('resize',update);
+  window.addEventListener('pageshow',update);
+  window.addEventListener('installer-text-size-change',update);
+  document.addEventListener('visibilitychange',update);
+  return()=>{observer.disconnect();window.removeEventListener('resize',update);window.removeEventListener('pageshow',update);window.removeEventListener('installer-text-size-change',update);document.removeEventListener('visibilitychange',update);};
+ },[]);
  useEffect(()=>{queueMicrotask(()=>setViewTime(Date.now()));const id=window.setInterval(()=>setViewTime(Date.now()),appMode?15000:30000);return()=>clearInterval(id);},[appMode]);
  useEffect(()=>{if(!message||!data)return;const id=window.setTimeout(()=>setMessage(''),5000);return()=>clearTimeout(id);},[message,data]);
  function clearAccountState(){
+   // A session rejection also retires reads that began before the rejection.
+   ++loadSequence.current;
    clearInstallerNotesDrafts();clearPendingCall();
    setShare('');setQr(null);setQuery('');setLoadedDetailId(undefined);setMessage('');
+   inboxRequest.current={tab:'waiting',query:''};inboxHistory.current=[undefined];setInboxPageNumber(1);setInboxFailed(false);setInboxLoading(false);
    // A signed-out launch may carry a fresh LINE invitation through sign-in.
    if(identity.current)setLineRequest(undefined);
    identity.current='';
  }
- async function load(){
+ async function load(background=false){
    const sequence=++loadSequence.current,english=appEnglish(new URLSearchParams(window.location.search),appMode);
    // A detail GET is scoped to one delivery. Fetch the ordinary list too so the split view retains all accessible records.
-   const response=await fetch('/api/installer/portal',{cache:'no-store',credentials:'same-origin'});
+   const inbox=inboxRequest.current,params=new URLSearchParams();
+   if(inbox.tab)params.set('tab',inbox.tab);if(inbox.cursor)params.set('cursor',inbox.cursor);
+   // Customer search text belongs in a private request body, never URLs/history.
+   const response=await fetch(inbox.query?'/api/installer/inbox':'/api/installer/portal'+(params.size?'?'+params:''),{
+    cache:'no-store',credentials:'same-origin',...(inbox.query?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(inbox)}:{}),
+   });
    if(sequence!==loadSequence.current)return null;
+   // A temporary resume failure must not unmount an unfinished visit, quote or message.
+   if(background&&response.status===503)throw new Error('refresh_unavailable');
    if(response.status===401||response.status===503){if(response.status===401){clearAccountState();}setData(null);setLoaded(true);setUnavailable(response.status===503);if(response.status===503&&publicConfig.accountsAvailable)setError(english?'The portal is temporarily unavailable. Please try again.':'พอร์ทัลไม่พร้อมใช้งานชั่วคราว กรุณาลองอีกครั้ง');return null;}
    if(!response.ok)throw new Error(english?'The portal is unavailable. Please try again later.':'ระบบพอร์ทัลยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
    const next=await response.json() as InstallerPortalData;
@@ -91,9 +115,62 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
    identity.current=key;setData(next);setLoadedDetailId(deliveryId);setSavedRefreshFailed(false);setUnavailable(false);setLoaded(true);return next;
  }
  useEffect(()=>{
+  if(!appMode||!data)return;
+  let running=false,alive=true;
+  const refresh=async()=>{
+   if(document.visibilityState==='hidden'||busyRef.current||running)return;
+   running=true;
+   try{await load(true);if(alive)setRefreshError('');}
+   // Thai draft: needs native review. Keep memory-only edits available on a poor connection.
+   catch{if(alive)setRefreshError(t('อัปเดตข้อมูลล่าสุดไม่ได้ ข้อความที่กำลังแก้ยังอยู่ ระบบจะลองใหม่เมื่อเชื่อมต่อได้','Couldn’t refresh the latest details. Your edits are still here. We’ll retry when connected.'));}
+   finally{running=false;}
+  };
+  const update=()=>{void refresh();};
+  document.addEventListener('visibilitychange',update);
+  window.addEventListener('online',update);
+  window.addEventListener('installer-foreground',update);
+  const timer=window.setInterval(update,60000);
+  return()=>{alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',update);window.removeEventListener('online',update);window.removeEventListener('installer-foreground',update);};
+  // Refresh captures the current route/language; all write and request guards are refs.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[appMode,deliveryId,data?.session.user.id,en]);
+ useEffect(()=>{
+  if(!routeReady||!data?.deliveryPage||inboxRequest.current.tab===tab&&(inboxRequest.current.query??'')===query.trim())return;
+  inboxRequest.current={tab,query:query.trim()};inboxHistory.current=[undefined];
+  ++loadSequence.current;
+  const timer=window.setTimeout(()=>{
+   setInboxPageNumber(1);void retryInbox();
+  },250);
+  return()=>clearTimeout(timer);
+  // Request refs are shared with foreground refresh so loaded pages are revalidated in place.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[routeReady,tab,query,!!data?.deliveryPage]);
+ async function retryInbox(){
+  setInboxLoading(true);setInboxFailed(false);setError('');
+  try{await load(true);}
+  catch{setInboxFailed(true);setError(t('โหลดคำขอไม่สำเร็จ กรุณาลองอีกครั้ง','Couldn’t load enquiries. Please try again.'));}
+  finally{setInboxLoading(false);}
+ }
+ async function changeInboxPage(direction:'previous'|'next'){
+  if(inboxLoading||!data?.deliveryPage||!await flush())return;
+  const history=inboxHistory.current;
+  if(direction==='previous'&&history.length===1||direction==='next'&&!data.deliveryPage.nextCursor)return;
+  const nextHistory=direction==='previous'?history.slice(0,-1):[...history,data.deliveryPage.nextCursor!];
+  const previous=inboxRequest.current,request={...previous,cursor:nextHistory.at(-1)};
+  inboxRequest.current=request;setInboxLoading(true);setError('');
+  try{
+   if(await load(true)&&inboxRequest.current===request){
+    inboxHistory.current=nextHistory;setInboxPageNumber(nextHistory.length);
+    document.querySelector<HTMLElement>('.a-list .ltitle')?.scrollIntoView({block:'start'});
+   }
+  }catch{if(inboxRequest.current===request){inboxRequest.current=previous;setInboxLoading(false);setError(t('โหลดคำขอไม่สำเร็จ กรุณาลองอีกครั้ง','Couldn’t load enquiries. Please try again.'));}}
+  finally{if(inboxRequest.current===request)setInboxLoading(false);}
+ }
+ useEffect(()=>{
   let alive=true;
   async function initialize(){
    const p=new URLSearchParams(window.location.search);setEn(appEnglish(p,appMode));setView(deliveryId?'inbox':signalView(p.get('view')));setShare('');setRouteReady(false);setDisconnected(false);
+   inboxRequest.current={tab:signalTab(p.get('tab')),query:''};inboxHistory.current=[undefined];setInboxPageNumber(1);setQuery('');
    const invitation=p.get('linkRequest');if(invitation){setLineRequest(invitation);p.delete('linkRequest');window.history.replaceState({},'',window.location.pathname+(p.size?'?'+p:''));}
    if(p.has('token')){setAuthMode('reset');setShowAuth(true);}else if(invitation||p.has('auth'))setShowAuth(true);
    if(p.get('view')==='overview'){p.set('view','inbox');window.history.replaceState({},'',window.location.pathname+'?'+p);}
@@ -123,7 +200,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
  const selected=detailPending?undefined:data?.deliveries.find(item=>item.id===deliveryId);
  useEffect(()=>{
   if(!routeReady||detailPending||!data||data.company?.approvalStatus!=='approved'||view!=='inbox'||!window.matchMedia('(min-width:1000px)').matches)return;
-  const first=sortedEnquiries(data.deliveries,tab,query,item=>deliveryLocation(item,en))[0];
+  const first=sortedEnquiries(inboxDeliveries(data),tab,data.deliveryPage?'':query,item=>deliveryLocation(item,en))[0];
   if(first&&(!deliveryId||selected&&signalTab(null,selected)!==tab)){const frame=requestAnimationFrame(()=>void go(enquiryHref(first,en,tab,basePath),true));return()=>cancelAnimationFrame(frame);}
   // A query filters the list without stealing focus or replacing the selected record on every keystroke.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -158,7 +235,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
    const params=new URLSearchParams({lang:en?'en':'th'});
    if(appMode&&(body.action==='checkout'||body.action==='authorize-payment'))params.set('surface','installer-app');
    const response=await fetch('/api/installer/portal?'+params,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin'});
-   const result=await response.json() as {undoId?:string;undoExpiresAt?:string;error?:string;instructions?:string;shareUrl?:string;checkout?:Record<string,unknown>;orderId?:string;order?:{id:string};qrImageUrl?:string;checkoutUrl?:string;authorizationUrl?:string;url?:string};
+   const result=await response.json() as {undoId?:string;undoExpiresAt?:string;undoWindowMs?:number;error?:string;instructions?:string;shareUrl?:string;checkout?:Record<string,unknown>;orderId?:string;order?:{id:string};qrImageUrl?:string;checkoutUrl?:string;authorizationUrl?:string;url?:string};
    if(!response.ok){
     const message=portalErrorMessage(response.status,result.error,en);
     if(response.status===401){clearAccountState();setData(null);}
@@ -191,7 +268,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
    const refreshed=await refreshAfterWrite();
    if(body.action==='report-outcome'||body.action==='log-activity'||body.action==='undo-activity'){
      syncDeliveryTab(refreshed,body.deliveryId);
-     return {ok:true,undoId:result.undoId,undoExpiresAt:result.undoExpiresAt};
+     return {ok:true,undoId:result.undoId,undoExpiresAt:result.undoExpiresAt,undoWindowMs:result.undoWindowMs};
    }
    return {ok:true};
   }catch(e){const message=e instanceof Error?e.message:t('เกิดข้อผิดพลาด','Something went wrong.');if(!notes)setError(message);return {ok:false,message};}
@@ -255,20 +332,21 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
  const title={inbox:t('คำขอ','Enquiries'),credits:t('เครดิต','Credits'),profile:data.company?t('บริษัท','Company'):t('ตั้งค่าบริษัท','Set up your company'),claims:t('คำร้องคืนเครดิต','Credit claims'),terms:t('ข้อตกลงผู้ติดตั้ง','Installer terms')}[view];
  const notice=<SignalNotice data={data} en={en} view={view} navigate={navigate} storeApp={storeApp}/>;
  const listHead=<SignalListHead data={data} en={en} account={account()} busy={busy} onAccept={()=>void action({action:'set-accepting',accepting:!!data.company?.paused})}/>;
- const visible=sortedEnquiries(data.deliveries,tab,query,item=>deliveryLocation(item,en));
+ const visible=sortedEnquiries(inboxDeliveries(data),tab,data.deliveryPage?'':query,item=>deliveryLocation(item,en));
  const changeTab=(value:SignalTab)=>{void flush().then(ok=>{if(!ok)return;setTab(value);const url=new URL(window.location.href);url.searchParams.set('tab',value);window.history.pushState({},'',url);});};
  const inbox=view==='inbox',approved=data.company?.approvalStatus==='approved';
- return <div className={appMode?"signal portal installer-app-workspace":"signal portal"} lang={en?'en':'th'}><a className="sr skip" href="#installer-content">{t('ข้ามไปเนื้อหา','Skip to content')}</a><div className={'a-app'+(deliveryId?' detail-open':'')}><header className="a-rail"><a className="rail-logo" href={basePath+'?lang='+(en?'en':'th')} aria-label="SolarMatch" onClick={e=>{e.preventDefault();navigate('inbox');}}><SignalLogo/></a><PortalNavigation basePath={basePath} view={view} en={en} count={approved?data.deliveries.filter(d=>enquiryGroup(d)==='new').length:0} navigate={navigate}/>{account('rail-acct')}</header><main className="a-main" id="installer-content">
+ return <div className={appMode?"signal portal installer-app-workspace":"signal portal"} lang={en?'en':'th'}><a className="sr skip" href="#installer-content">{t('ข้ามไปเนื้อหา','Skip to content')}</a><div className={'a-app'+(deliveryId?' detail-open':'')}><header className="a-rail"><a className="rail-logo" href={basePath+'?lang='+(en?'en':'th')} aria-label="SolarMatch" onClick={e=>{e.preventDefault();navigate('inbox');}}><SignalLogo/></a><PortalNavigation basePath={basePath} view={view} en={en} count={approved?(data.deliveryPage?.counts.waiting??data.deliveries.filter(d=>enquiryGroup(d)==='new').length):0} navigate={navigate}/>{account('rail-acct')}</header><main className="a-main" id="installer-content">
   {error&&<div className="signal-error notice" role="alert">{error}</div>}
+  {refreshError&&<div className="signal-error notice" role="alert">{refreshError}</div>}
   {savedRefreshFailed&&<div className="notice" role="alert"><p>{refreshAdvice}</p><button type="button" className="btn ghost" disabled={busy} onClick={()=>void flush().then(ok=>{if(ok)window.location.reload();})}>{t('โหลดหน้าใหม่','Reload')}</button></div>}
-  {inbox?(approved?<div className="a-split"><PortalInbox basePath={basePath} data={data} en={en} tab={tab} query={query} setQuery={setQuery} setTab={changeTab} selectedId={deliveryId} now={viewTime} head={listHead} notice={notice} onOpen={url=>void go(url)}/>{deliveryId?(selected?<EnquiryDetail basePath={basePath} visibleDeliveries={visible} deliveries={data.deliveries} companyName={data.company!.name} key={data.company!.id+':'+selected.id} item={selected} en={en} busy={busy} action={action} share={share} clearShare={()=>setShare('')} now={viewTime} companyId={data.company!.id} tab={tab} recipientLimit={data.commercial?.recipientLimit} claimSubmitted={data.claims.some(c=>c.deliveryId===selected.id)} emailVerified={data.session.user.emailVerified} canManage={data.availability?.canManage!==false} registerNotesGuard={registerNotesGuard}/>:<section className="a-detail">{appMode&&<a className="back" href={basePath+'?view=inbox&lang='+(en?'en':'th')}>{t('กลับไปหน้าคำขอ','Back to enquiries')}</a>}<div className="card"><h1 id="installer-page-title" tabIndex={-1}>{t('ไม่พบคำขอในบัญชีบริษัทนี้','This enquiry is not available to your company.')}</h1></div></section>):<div className="dempty"><Inbox className="i" aria-hidden="true"/><p>{visible.length?t('เลือกคำขอเพื่อดูรายละเอียด','Choose an enquiry to see the details.'):emptyEnquiries(data,en,tab,query)}</p></div>}</div>:<div className="a-page">{listHead}{notice}<SignalSetup basePath={basePath} data={data} en={en} navigate={navigate}/></div>):<div className="a-page">{['claims','terms'].includes(view)&&<a className="crumb" href={basePath+'?view=profile&lang='+(en?'en':'th')} onClick={e=>{e.preventDefault();navigate('profile');}}>← {t('บริษัท','Company')}</a>}<div className="phead"><h1 id="installer-page-title" tabIndex={-1}>{title}</h1>{account('end')}</div>{notice}
+  {inbox?(approved?<div className="a-split"><PortalInbox basePath={basePath} data={data} en={en} tab={tab} query={query} setQuery={setQuery} setTab={changeTab} pageNumber={inboxPageNumber} loading={inboxLoading} loadFailed={inboxFailed} onRetry={()=>void retryInbox()} onPage={direction=>void changeInboxPage(direction)} selectedId={deliveryId} now={viewTime} head={listHead} notice={notice} onOpen={url=>void go(url)}/>{deliveryId?(selected?<EnquiryDetail basePath={basePath} visibleDeliveries={visible} deliveries={data.deliveries} companyName={data.company!.name} key={data.session.user.id+':'+data.company!.id+':'+selected.id} item={selected} en={en} busy={busy} action={action} share={share} clearShare={()=>setShare('')} now={viewTime} companyId={data.company!.id} tab={tab} recipientLimit={data.commercial?.recipientLimit} claimSubmitted={data.claims.some(c=>c.deliveryId===selected.id)} emailVerified={data.session.user.emailVerified} canManage={data.availability?.canManage!==false} registerNotesGuard={registerNotesGuard}/>:<section className="a-detail">{appMode&&<a className="back" href={basePath+'?view=inbox&lang='+(en?'en':'th')}>{t('กลับไปหน้าคำขอ','Back to enquiries')}</a>}<div className="card"><h1 id="installer-page-title" tabIndex={-1}>{t('ไม่พบคำขอในบัญชีบริษัทนี้','This enquiry is not available to your company.')}</h1></div></section>):<div className="dempty"><Inbox className="i" aria-hidden="true"/><p>{visible.length?t('เลือกคำขอเพื่อดูรายละเอียด','Choose an enquiry to see the details.'):emptyEnquiries(data,en,tab,query)}</p></div>}</div>:<div className="a-page">{listHead}{notice}<SignalSetup basePath={basePath} data={data} en={en} navigate={navigate}/></div>):<div className="a-page">{['claims','terms'].includes(view)&&<a className="crumb" href={basePath+'?view=profile&lang='+(en?'en':'th')} onClick={e=>{e.preventDefault();navigate('profile');}}>← {t('บริษัท','Company')}</a>}<div className="phead"><h1 id="installer-page-title" tabIndex={-1}>{title}</h1>{account('end')}</div>{notice}
    {view==='profile'&&<InstallerCompanySettings basePath={basePath} key={data.company?.id||'new'} data={data} en={en} busy={busy||!data.session.user.emailVerified||!!data.company&&data.availability?.canManage===false} action={action} navigate={navigate}/>}
    {view==='profile'&&<InstallerAccountSection en={en} email={data.session.user.email} hasCompany={!!data.company} busy={busy} onSignOut={()=>void signOut()} onDelete={deleteAccount}/>}
    {view==='credits'&&<InstallerCredits data={data} en={en} busy={busy} action={action} qrImage={qr?.image} qrOrderId={qr?.orderId} storeApp={storeApp}/>}
-   {view==='claims'&&<section className="card"><p className="muted">{data.commercial?(en?'Submit from an enquiry page within '+data.commercial.claimDays+' days of portal availability. Credit restoration is separate from a cash refund.':'ยื่นคำร้องจากหน้าคำขอภายใน '+data.commercial.claimDays+' วันนับจากพร้อมใช้ในพอร์ทัล การคืนเครดิตแยกจากการคืนเงินสด'):t('ยื่นคำร้องจากหน้าคำขอก่อนกำหนดที่แสดงในคำขอนั้น การคืนเครดิตแยกจากการคืนเงินสด','Submit from the enquiry page before its displayed claim deadline. Approved claims restore credits.')}</p><div className="clist">{!data.claims.length&&<p>{t('ยังไม่มีคำร้อง','No claims yet.')}</p>}{data.claims.map(c=><div key={c.id}><span><b>{statusLabel(c.reason,en)}</b><small>{data.deliveries.find(d=>d.id===c.deliveryId)?.reference||'—'} · {statusLabel(c.status,en)} · {date(c.submittedAt,en)}</small>{c.decision&&<p>{c.decision}</p>}</span>{data.deliveries.some(d=>d.id===c.deliveryId)&&<a className="lnk" href={basePath+'/enquiry/'+encodeURIComponent(c.deliveryId)+'?lang='+(en?'en':'th')+'&tab=closed'}>{t('เปิดคำขอ','Open enquiry')}</a>}</div>)}</div></section>}
+   {view==='claims'&&<section className="card"><p className="muted">{data.commercial?(en?'Submit from an enquiry page within '+data.commercial.claimDays+' days of portal availability. Credit restoration is separate from a cash refund.':'ยื่นคำร้องจากหน้าคำขอภายใน '+data.commercial.claimDays+' วันนับจากพร้อมใช้ในพอร์ทัล การคืนเครดิตแยกจากการคืนเงินสด'):t('ยื่นคำร้องจากหน้าคำขอก่อนกำหนดที่แสดงในคำขอนั้น การคืนเครดิตแยกจากการคืนเงินสด','Submit from the enquiry page before its displayed claim deadline. Approved claims restore credits.')}</p><div className="clist">{!data.claims.length&&<p>{t('ยังไม่มีคำร้อง','No claims yet.')}</p>}{data.claims.map(c=><div key={c.id}><span><b>{statusLabel(c.reason,en)}</b><small>{c.enquiryReference||data.deliveries.find(d=>d.id===c.deliveryId)?.reference||'—'} · {statusLabel(c.status,en)} · {date(c.submittedAt,en)}</small>{c.decision&&<p>{c.decision}</p>}</span>{(c.enquiryReference||data.deliveries.some(d=>d.id===c.deliveryId))&&<a className="lnk" href={basePath+'/enquiry/'+encodeURIComponent(c.deliveryId)+'?lang='+(en?'en':'th')+'&tab=closed'}>{t('เปิดคำขอ','Open enquiry')}</a>}</div>)}</div></section>}
    {view==='terms'&&<section className="card"><p className="muted sm">{data.terms.version}</p><div className="terms-text" style={{whiteSpace:'pre-wrap'}}>{en?data.terms.textEn:data.terms.textTh}</div>{data.terms.acceptedAt?<p className="pill ok">{t('ยอมรับเมื่อ','Accepted')}: {date(data.terms.acceptedAt,en)}</p>:<button disabled={busy||!data.company||!data.session.user.emailVerified||data.availability?.canManage===false} className="btn primary" onClick={()=>void action({action:'accept-terms',version:data.terms.version})}>{t('ยอมรับข้อตกลงฉบับนี้','Accept these terms')}</button>}<div className="fine2"><p>{t('SolarMatch ให้ข้อมูลประเมินเบื้องต้น ผู้ติดตั้งเป็นผู้เสนอราคา ทำสัญญา และรับประกันงาน','SolarMatch provides a preliminary assessment. The installer provides the quotation, contract and warranties.')}</p><p>{t('เวลาที่แสดงเป็นเวลาประเทศไทย','All times are Bangkok time')}</p></div></section>}
   </div>}
- </main><PortalNavigation basePath={basePath} mobile view={view} en={en} count={approved?data.deliveries.filter(d=>enquiryGroup(d)==='new').length:0} navigate={navigate}/></div>{message&&<div className="toast show" role="status">{displayMessage}</div>}</div>;
+ </main><PortalNavigation basePath={basePath} mobile view={view} en={en} count={approved?(data.deliveryPage?.counts.waiting??data.deliveries.filter(d=>enquiryGroup(d)==='new').length):0} navigate={navigate}/></div>{message&&<div className="toast show" role="status">{displayMessage}</div>}</div>;
 }
 function date(value: string, en: boolean) { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString(en ? 'en-GB' : 'th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' }); }
 function statusLabel(value: string, en: boolean) {

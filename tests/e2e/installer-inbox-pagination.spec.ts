@@ -1,6 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {signalFixture,signalId} from './signal-fixtures';
 
+// Keep synthetic API interceptions deterministic; the real offline-worker case runs separately.
+test.use({serviceWorkers:'block'});
+
 for(const en of [false,true])test(`reaches another inbox page and searches privately (${en?'English':'Thai'})`,async({page})=>{
   const data=signalFixture('approved',en?'en':'th');
   data.deliveries=data.deliveries.filter(item=>!item.outcome&&!item.withdrawn);

@@ -4,6 +4,7 @@ vi.mock('@/lib/server/runtime',()=>({getRuntimeEnv:()=>({INSTALLER_PLATFORM_MODE
 vi.mock('@/lib/installer/auth',()=>({getInstallerSession:async()=>state.signedIn?{user:{id:'reader',name:'Synthetic',email:'reader@example.test',emailVerified:true},session:{id:'synthetic-session'}}:null}));
 import {FixtureDatabase,seedFixture} from '../installer/fixtures';
 import {POST} from '@/app/api/installer/inbox/route';
+import type {InstallerPortalData} from '@/lib/installer/portal-contract';
 let fixture:FixtureDatabase;
 const read=(body:unknown,origin='http://localhost:3000')=>POST(new Request('http://localhost:3000/api/installer/inbox',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)}));
 beforeEach(async()=>{fixture=new FixtureDatabase();state.db=fixture.d1();state.signedIn=true;await seedFixture(state.db);});
@@ -14,7 +15,8 @@ describe('private inbox read endpoint',()=>{
     const response=await read({tab:'waiting',query:'Synthetic home'});
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect((await response.json()).deliveries).toEqual([]);
+    const body=await response.json() as InstallerPortalData;
+    expect(body.deliveries).toEqual([]);
     state.signedIn=false;
     expect((await read({tab:'waiting'})).status).toBe(401);
   });

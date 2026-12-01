@@ -1,6 +1,9 @@
 import {expect,test} from '@playwright/test';
 import {mockSignalPortal,signalId} from './signal-fixtures';
 
+// Keep synthetic API interceptions deterministic; the real offline-worker case runs separately.
+test.use({serviceWorkers:'block'});
+
 test('native text zoom updates the compact call dock without DOM style or resize events',async({page})=>{
   await mockSignalPortal(page,'approved','en');
   await page.goto(`/installers/app/enquiry/${signalId(39)}?lang=en`);

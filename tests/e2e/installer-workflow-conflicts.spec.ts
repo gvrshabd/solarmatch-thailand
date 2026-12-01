@@ -1,6 +1,9 @@
 import {expect,test} from '@playwright/test';
 import {mockSignalPortal,signalId} from './signal-fixtures';
 
+// Keep synthetic API interceptions deterministic; the real offline-worker case runs separately.
+test.use({serviceWorkers:'block'});
+
 for(const kind of ['quote','visit'] as const)test(`a refreshed ${kind} draft keeps its original workflow revision`,async({page})=>{
   const {data}=await mockSignalPortal(page,'approved','en');
   const delivery=data.deliveries.find(item=>item.id===signalId(30))!;
