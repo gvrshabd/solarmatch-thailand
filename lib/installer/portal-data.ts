@@ -117,7 +117,7 @@ export async function getPortalData(db:D1Database,session:InstallerPortalData['s
     deliveryId?db.prepare(`${deliverySelect} WHERE d.partner_id=? AND d.delivery_channel='portal' AND d.id=? LIMIT 1`).bind(id,deliveryId).all<Row>():inboxPage(db,id,inbox),
     db.prepare('SELECT * FROM installer_payment_orders WHERE company_id=? ORDER BY created_at DESC LIMIT 100').bind(id).all<Row>(),
     db.prepare('SELECT * FROM installer_credit_ledger WHERE company_id=? ORDER BY created_at DESC LIMIT 100').bind(id).all<Row>(),
-    db.prepare(`SELECT c.*,NOT(${activeDelivery}) AS financial_only FROM installer_claims c
+    db.prepare(`SELECT c.*,d.delivery_channel,NOT(${activeDelivery}) AS financial_only FROM installer_claims c
       JOIN lead_recipient_deliveries d ON d.id=c.delivery_id JOIN leads l ON l.id=d.lead_id
       JOIN installer_enquiries e ON e.id=d.enquiry_id WHERE c.company_id=? AND d.partner_id=?
       ORDER BY c.submitted_at DESC LIMIT 100`).bind(id,id).all<Row>(),
@@ -131,7 +131,9 @@ export async function getPortalData(db:D1Database,session:InstallerPortalData['s
     ledger:ledger.results.map(r=>({id:String(r.id),kind:String(r.kind),units:Number(r.available_delta)-Number(r.debt_delta),sourceId:r.source_id?String(r.source_id):null,availableDelta:Number(r.available_delta),reservedDelta:Number(r.reserved_delta),trialDelta:Number(r.trial_delta),debtDelta:Number(r.debt_delta),reason:String(r.reason),createdAt:String(r.created_at)})),
     // Free-text reasons/decisions can themselves contain homeowner identity.
     // Keep them for protected adjudication, but never return them after withdrawal.
-    claims:claims.results.map(r=>({id:String(r.id),deliveryId:String(r.delivery_id),reason:r.financial_only?'withdrawn-claim':String(r.reason),status:String(r.status),submittedAt:String(r.submitted_at),decision:!r.financial_only&&r.decision_notes?String(r.decision_notes):null})),
+    // The current inbox page need not contain a claim's delivery. Its company-scoped
+    // portal reference also keeps withdrawn financial records reachable without PII.
+    claims:claims.results.map(r=>({id:String(r.id),deliveryId:String(r.delivery_id),enquiryReference:r.delivery_channel==='portal'?`SM-${String(r.delivery_id).slice(0,8).toUpperCase()}`:undefined,reason:r.financial_only?'withdrawn-claim':String(r.reason),status:String(r.status),submittedAt:String(r.submitted_at),decision:!r.financial_only&&r.decision_notes?String(r.decision_notes):null})),
     terms:{version:settings.termsVersion,textEn:installerTerms.en,textTh:installerTerms.th,acceptedAt:company?.terms_version===settings.termsVersion&&company?.terms_accepted_at?String(company.terms_accepted_at):null},
     integrations:{paymentsEnabled:paymentsAvailable,paymentMethods:enabledPaymentMethods({activatedMethods:settings.paymentMethods,activatedCardBrands:settings.paymentCardBrands}),lineConfigured:!!getRuntimeEnv().LINE_CHANNEL_ACCESS_TOKEN,mode:getRuntimeEnv().INSTALLER_PLATFORM_MODE??'off'},
     availability:{platformPaused:settings.platformPaused,allocationPaused:settings.deliveryPaused,notificationsEnabled:settings.notificationsEnabled,canManage:company?.role==='owner'},
