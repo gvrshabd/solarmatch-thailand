@@ -26,6 +26,21 @@ test('a different user in the same company gets a fresh notes editor and no prev
   await expect(page.locator('[id^="notes-status-"]')).toHaveText(/^Saved /);
 });
 
+test('a different user in the same company cannot inherit the deletion password', async ({ page }) => {
+  const { data, actions } = await mockSignalPortal(page, 'approved', 'en');
+  await page.goto('/installers/app?view=profile&lang=en');
+  await page.locator('.account-delete summary').click();
+  const password = page.getByLabel('Current password', { exact: true });
+  await password.fill('SYNTHETIC_PREVIOUS_USER_PASSWORD');
+  await expect(password).not.toHaveValue('');
+
+  data.session.user = { ...data.session.user, id: signalId(888), email: 'next-synthetic-account@example.test' };
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('.account-email')).toHaveText('next-synthetic-account@example.test');
+  await expect(password).toHaveValue('');
+  expect(actions).toEqual([]); // No deletion or other write is needed to expose this state leak.
+});
+
 test('a foreground refresh keeps a dirty note and its original revision during a conflicting save', async ({ page }) => {
   const { data } = await mockSignalPortal(page, 'approved', 'en');
   const delivery = data.deliveries.find(item => item.id === signalId(39))!;
