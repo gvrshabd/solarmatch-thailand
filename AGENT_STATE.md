@@ -5,7 +5,7 @@ Covers the installer app on `feat/installer-mobile-app` ([PR #2](https://github.
 This repository is public. Keep credentials, real customer data and local account details out of this file.
 
 ## Status
-PR #2 is open. The last code commit is `e819822`. Nothing is merged, deployed, signed or submitted to a store. Production installer mode is off.
+PR #2 is open. The last code commit is `e819822`; later commits only add memory files. A second agent is about to review it on `codex/installer-review`. Nothing is merged, deployed, signed or submitted to a store. Production installer mode is off.
 
 ## Done and verified
 Synthetic accounts only. No call or text was sent.
@@ -27,7 +27,7 @@ Synthetic accounts only. No call or text was sent.
 - Anything on iOS. The Swift changes have never been compiled; this needs a Mac with Xcode 26.
 
 ## Active bugs
-- None known in the installer app.
+- None reproduced in the installer app. `HANDOFF.md` lists 11 suspected weak spots found by rereading the code; none is confirmed.
 - The Cloudflare "Workers Builds: solarmatch-thailand" check fails at once on every commit looked at, including `main`. It targets the production service, so a repaired integration might deploy on push. Not investigated or changed.
 
 ## Open decisions
@@ -41,4 +41,4 @@ All belong to the owner. Details and priority order are in `mobile/STORE_RELEASE
 - Store listing, privacy policy and Thai copy review
 - Push notifications (recommended before App Store review)
 
-Last updated: 2026-11-30 01:27 ICT
+Last updated: 2026-12-02 04:03 ICT
