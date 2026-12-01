@@ -1,6 +1,8 @@
 import {expect,test} from '@playwright/test';
 import {mockSignalPortal} from './signal-fixtures';
 
+test.use({serviceWorkers:'block'});
+
 for(const lang of ['th','en'] as const)test(`password remains readable when revealed at 200% text in ${lang}`,async({page},testInfo)=>{
   await page.setViewportSize({width:390,height:844});
   await mockSignalPortal(page,'approved',lang);
@@ -22,7 +24,7 @@ for(const lang of ['th','en'] as const)test(`password remains readable when reve
       font:parseFloat(style.fontSize),
       innerWidth:rect.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth),
       sampleWidth:context.measureText((input as HTMLInputElement).value).width,
-      viewportFits:document.documentElement.scrollWidth<=innerWidth+1,
+      viewportFits:innerWidth===390&&document.documentElement.scrollWidth<=391,
     };
   });
   await page.locator('.entry-password').screenshot({path:testInfo.outputPath(`password-${lang}-200.png`)});
