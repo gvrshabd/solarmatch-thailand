@@ -1,0 +1,9 @@
+/* Keep the existing 100% type scale while allowing browser text enlargement. */
+.signal .account-deletion-page { font-size: 1rem; overflow-wrap: anywhere; }
+.signal .account-deletion-page .card { min-width: 0; }
+.signal .account-deletion-page h1 { font-size: clamp(2.5rem, 4.2vw, 3.5rem); }
+.signal .account-deletion-page .h3 { font-size: 1.125rem; }
+.signal .account-deletion-page .lnk { font-size: .90625rem; }
+@media (max-width: 640px) {
+  .signal .account-deletion-page h1 { font-size: 2.375rem; }
+}

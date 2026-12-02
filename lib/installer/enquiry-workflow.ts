@@ -71,7 +71,8 @@ export async function changeWorkflow(db:D1Database,companyId:string,userId:strin
 
   const now = new Date();
   const undoId = crypto.randomUUID();
-  const undoExpiresAt = new Date(now.getTime()+6000).toISOString();
+  const undoWindowMs = 6000;
+  const undoExpiresAt = new Date(now.getTime()+undoWindowMs).toISOString();
   // The snapshot is captured from the server, and compare-and-swap protects the
   // read/write gap even for older clients that do not send a revision.
   const undo = JSON.stringify({id:undoId,user:userId,expires:undoExpiresAt,previous});
@@ -89,7 +90,9 @@ export async function changeWorkflow(db:D1Database,companyId:string,userId:strin
     const stillAvailable=await db.prepare(available).bind(deliveryId,companyId).first();
     return {error:stillAvailable?'workflow_changed':'delivery_unavailable'} as const;
   }
-  return {ok:true,undoId,undoExpiresAt} as const;
+  // The client deducts the whole request/refresh duration using its monotonic clock.
+  // This duration only controls the affordance; undoWorkflow enforces the stored expiry.
+  return {ok:true,undoId,undoExpiresAt,undoWindowMs} as const;
 }
 
 export async function undoWorkflow(db:D1Database,companyId:string,userId:string,deliveryId:string,undoId:string) {

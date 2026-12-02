@@ -1,0 +1,143 @@
+{
+  "reviewedOn": "2026-12-02",
+  "applicationSource": "3cb324b",
+  "lint": {
+    "exitCode": 0,
+    "errors": 0,
+    "existingWarnings": 15
+  },
+  "typecheck": {
+    "exitCode": 0
+  },
+  "unit": {
+    "passed": 776,
+    "failed": 0,
+    "skipped": 0,
+    "files": 97,
+    "durationSeconds": 140.92
+  },
+  "compiledPreview": {
+    "build": "passed",
+    "localOnly": true,
+    "primaryPort": 3000,
+    "pulseDisabledPort": 3002
+  },
+  "browser": {
+    "applicationSource": "3cb324b",
+    "cases": 400,
+    "files": 27,
+    "projects": {
+      "installer-mobile-webkit": {
+        "passed": 199,
+        "failed": 0,
+        "skipped": 1,
+        "flaky": 0
+      },
+      "mobile-chromium": {
+        "passed": 200,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0
+      }
+    },
+    "skipped": [
+      {
+        "file": "installer-mobile-app.spec.ts",
+        "title": "offline relaunch shows the retry page without storing private responses",
+        "project": "installer-mobile-webkit",
+        "reason": [
+          "Playwright offline emulation for a service worker uses Chromium."
+        ]
+      }
+    ],
+    "missing": [],
+    "duplicates": [],
+    "initialRun": {
+      "cases": 400,
+      "passed": 398,
+      "failed": [
+        {
+          "file": "installer-landing-pulse.spec.ts",
+          "title": "Pulse feed: moves on both axes, pauses, resumes and survives resizing",
+          "project": "installer-mobile-webkit",
+          "status": "failed"
+        }
+      ],
+      "skipped": 1
+    },
+    "pulseSerialRerun": {
+      "cases": 38,
+      "passed": 38,
+      "sourceAndAssertionsUnchanged": true,
+      "reason": "The initial two-worker WebKit animation test exhausted its 30-second overall budget 2.89 seconds after the last tap, before the intentional 3.5-second interaction hold could expire. The entire Pulse file was rerun with the repository default of one worker, retaining all assertions and timeouts. Contention is an inference from the delayed actionability checks, not measured CPU evidence."
+    },
+    "execution": "Final unique coverage combines 22 isolated/read-only specs with two workers, four shared-database/shared-capture specs with one worker, and the complete Pulse file rerun with one worker. The original parallel Pulse failure is retained above; this is not a claim of one uninterrupted all-green run."
+  },
+  "batches": {
+    "serial": {
+      "workers": 1,
+      "startTime": "2026-12-02T00:37:07.803Z",
+      "duration": 380757.451,
+      "expected": 95,
+      "skipped": 1,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "mocked": {
+      "workers": 2,
+      "startTime": "2026-12-02T00:43:35.049Z",
+      "duration": 943848.9839999999,
+      "expected": 303,
+      "skipped": 0,
+      "unexpected": 1,
+      "flaky": 0
+    },
+    "pulse-serial": {
+      "workers": 1,
+      "startTime": "2026-12-02T01:00:23.391Z",
+      "duration": 293165.80100000004,
+      "expected": 38,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  "android": {
+    "jdk": 17,
+    "sdk": 36,
+    "assembleDebug": "passed",
+    "unit": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "lint": "no issues",
+    "instrumentation": {
+      "passed": 5,
+      "failed": 0,
+      "durationSeconds": 20.905
+    },
+    "emulator": "Android 16 sm36; checklist scope and limitations in native-review.txt"
+  },
+  "realDevices": "not run",
+  "iosBuildAndRuntime": "not run; no Xcode on Windows",
+  "finalNativeFormFollowup": {
+    "passed": 1,
+    "notRun": 3,
+    "passedCase": "Thai visit fields, actual Android 200% text at 390dp",
+    "notRunCases": [
+      "English visit",
+      "Thai password",
+      "English password"
+    ],
+    "reason": "Two bounded navigation-timeout attempts; no timeout change or form submission. See native-review.txt and screenshots/native-forms/verification-summary.json."
+  },
+  "localCleanup": {
+    "collection_enabled": 0,
+    "delivery_paused": 1,
+    "payments_enabled": 0,
+    "notifications_enabled": 0,
+    "fixed_clock": null
+  },
+  "interpretation": "Intercepted browser fixtures, local SQLite/D1 preview journeys, injected native callbacks and live emulator checks are distinct evidence types. See VERIFICATION.txt and native-review.txt."
+}

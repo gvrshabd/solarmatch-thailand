@@ -53,7 +53,9 @@ export function EnquiryDetail({ item, en, busy, action, share, clearShare, now, 
     const hidden = () => { if (document.visibilityState === 'hidden') save(); };
     document.addEventListener('visibilitychange', hidden);
     window.addEventListener('pagehide', save);
-    return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', save); };
+    // Android may keep visibilityState="visible" when another app covers its WebView.
+    window.addEventListener('installer-background', save);
+    return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', save); window.removeEventListener('installer-background', save); };
   }, [canManage, editor, emailVerified, item.withdrawn]);
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => { if (editor.getSnapshot().dirty && !item.withdrawn) { event.preventDefault(); event.returnValue = ''; } };

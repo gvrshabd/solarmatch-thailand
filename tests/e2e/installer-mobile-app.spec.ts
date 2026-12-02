@@ -99,7 +99,7 @@ test('They agreed marks the enquiry won and Undo restores the decision', async (
     const body = route.request().postDataJSON();
     writes.push(body);
     delivery.outcome = body.action === 'undo-activity' ? 'quoted' : body.outcome;
-    return route.fulfill({ json: { ok: true, undoId, undoExpiresAt: new Date(SIGNAL_NOW + 6000).toISOString() } });
+    return route.fulfill({ json: { ok: true, undoId, undoExpiresAt: new Date(SIGNAL_NOW + 6000).toISOString(), undoWindowMs: 6000 } });
   });
   await page.goto(`${app}/enquiry/${id}?lang=en&tab=active`);
   const card = page.getByRole('region', { name: 'Next step' });
@@ -112,6 +112,140 @@ test('They agreed marks the enquiry won and Undo restores the decision', async (
     {action:'undo-activity', deliveryId:id, undoId},
   ]);
 });
+
+for (const clockSkew of [-60000, 60000]) {
+  test(`Undo remains usable with a phone clock ${clockSkew / 1000} seconds off`, async ({ page }) => {
+    const { data } = await mockSignalPortal(page, 'approved', 'en');
+    await page.clock.setFixedTime(SIGNAL_NOW + clockSkew);
+    const id = signalId(28), undoId = signalId(700);
+    const delivery = data.deliveries.find(item => item.id === id)!;
+    const writes: unknown[] = [];
+    await page.route('**/api/installer/portal**', async route => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: data });
+      const body = route.request().postDataJSON();
+      writes.push(body);
+      delivery.outcome = body.action === 'undo-activity' ? 'quoted' : body.outcome;
+      return route.fulfill({ json: { ok: true, undoId, undoExpiresAt: new Date(SIGNAL_NOW + 6000).toISOString(), undoWindowMs: 6000 } });
+    });
+    await page.goto(`${app}/enquiry/${id}?lang=en&tab=active`);
+    const card = page.getByRole('region', { name: 'Next step' });
+    await card.getByRole('button', { name: 'They agreed' }).click();
+    await expect(card.getByRole('heading', { name: 'Sale agreed' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'They agreed' })).toBeVisible();
+    expect(writes.at(-1)).toEqual({ action: 'undo-activity', deliveryId: id, undoId });
+  });
+}
+
+test('a slow save acknowledgement cannot restart the Undo window', async ({ page }) => {
+  const { data } = await mockSignalPortal(page, 'approved', 'en');
+  await page.addInitScript(() => {
+    const original = performance.now.bind(performance);
+    const state = window as unknown as { syntheticElapsed: number };
+    state.syntheticElapsed = 0;
+    Object.defineProperty(performance, 'now', { value: () => original() + state.syntheticElapsed });
+  });
+  const delivery = data.deliveries.find(item => item.id === signalId(28))!;
+  await page.route('**/api/installer/portal**', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: data });
+    delivery.outcome = 'won';
+    // Model seven seconds elapsed in transport/refresh without waiting or moving the wall clock.
+    await page.evaluate(() => { (window as unknown as { syntheticElapsed: number }).syntheticElapsed = 7000; });
+    return route.fulfill({ json: { ok: true, undoId: signalId(700), undoExpiresAt: new Date(SIGNAL_NOW + 6000).toISOString(), undoWindowMs: 6000 } });
+  });
+  await page.goto(`${app}/enquiry/${delivery.id}?lang=en&tab=active`);
+  const card = page.getByRole('region', { name: 'Next step' });
+  await card.getByRole('button', { name: 'They agreed' }).click();
+  await expect(card.getByRole('heading', { name: 'Sale agreed' })).toBeVisible();
+  await expect(card.getByRole('status')).toHaveText('Marked as won');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+});
+
+test('calling two enquiries retains both result questions after a reload', async ({ page }) => {
+  await mockSignalPortal(page, 'approved', 'en');
+  await page.addInitScript(() => document.addEventListener('click', event => {
+    if ((event.target as Element).closest('a[href^="tel:"]')) event.preventDefault();
+  }));
+  for (const id of [signalId(39), signalId(41)]) {
+    await page.goto(`${app}/enquiry/${id}?lang=en`);
+    await page.getByRole('region', { name: 'Next step' }).locator('a[href^="tel:"]').click();
+    await expect(page.getByRole('heading', { name: 'How did the call go?' })).toBeVisible();
+  }
+  await page.reload();
+  await page.getByRole('button', { name: 'I didn’t call' }).click();
+  await page.goto(`${app}/enquiry/${signalId(39)}?lang=en`);
+  await expect(page.getByRole('heading', { name: 'How did the call go?' })).toBeVisible();
+});
+
+test('returning from another app keeps an edited text even with a pending call', async ({ page }) => {
+  await mockSignalPortal(page, 'approved', 'en');
+  await page.addInitScript(() => document.addEventListener('click', event => {
+    if ((event.target as Element).closest('a[href^="tel:"]')) event.preventDefault();
+  }));
+  await page.goto(`${app}/enquiry/${signalId(39)}?lang=en`);
+  const card = page.getByRole('region', { name: 'Next step' });
+  await card.locator('a[href^="tel:"]').click();
+  await page.locator('.ns-dock').getByRole('button', { name: 'Text homeowner' }).click();
+  const message = card.getByRole('textbox', { name: 'Message', exact: true });
+  await message.fill('Synthetic draft to keep after an interruption');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(message).toHaveValue('Synthetic draft to keep after an interruption');
+});
+
+test('a quote draft survives a call from the contact dock', async ({ page }) => {
+  await mockSignalPortal(page, 'approved', 'en');
+  await page.addInitScript(() => document.addEventListener('click', event => {
+    if ((event.target as Element).closest('a[href^="tel:"]')) event.preventDefault();
+  }));
+  await page.goto(`${app}/enquiry/${signalId(30)}?lang=en&tab=active`);
+  const card = page.getByRole('region', { name: 'Next step' });
+  await card.getByRole('button', { name: 'Quote sent', exact: true }).click();
+  await card.getByLabel('Quote amount (฿, optional)').fill('123456');
+  await page.locator('.ns-dock a[href^="tel:"]').click();
+  await card.getByRole('button', { name: 'Spoke with them' }).click();
+  await card.getByRole('button', { name: 'Quote sent', exact: true }).click();
+  await expect(card.getByLabel('Quote amount (฿, optional)')).toHaveValue('123456');
+  const stored = await page.evaluate(() => [...Object.values(localStorage), ...Object.values(sessionStorage)].join('\n'));
+  expect(stored).not.toContain('123456');
+  await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await card.getByRole('button', { name: 'Quote sent', exact: true }).click();
+  await expect(card.getByLabel('Quote amount (฿, optional)')).toHaveValue('');
+});
+
+test('a visit draft survives a call from the contact dock', async ({ page }) => {
+  await mockSignalPortal(page, 'approved', 'en');
+  await page.addInitScript(() => document.addEventListener('click', event => {
+    if ((event.target as Element).closest('a[href^="tel:"]')) event.preventDefault();
+  }));
+  await page.goto(`${app}/enquiry/${signalId(33)}?lang=en&tab=active`);
+  const card = page.getByRole('region', { name: 'Next step' });
+  await card.getByRole('radio').last().check();
+  const selectedDay = await card.getByRole('radio').last().inputValue();
+  await card.getByLabel('Time in Thailand').selectOption('14:30');
+  await page.locator('.ns-dock a[href^="tel:"]').click();
+  await card.getByRole('button', { name: 'Spoke with them' }).click();
+  await expect(card.getByRole('radio').last()).toBeChecked();
+  expect(await card.getByRole('radio').last().inputValue()).toBe(selectedDay);
+  await expect(card.getByLabel('Time in Thailand')).toHaveValue('14:30');
+});
+
+for (const lang of ['th', 'en'] as const) {
+  test(`a site visit can be booked beyond the quick dates in ${lang}`, async ({ page }) => {
+    const { actions } = await mockSignalPortal(page, 'approved', lang);
+    const id = signalId(33);
+    await page.goto(`${app}/enquiry/${id}?lang=${lang}&tab=active`);
+    const card = page.getByRole('region', { name: lang === 'en' ? 'Next step' : 'ขั้นต่อไป' });
+    const date = card.getByLabel(lang === 'en' ? 'Another date' : 'เลือกวันอื่น', { exact: true });
+    await expect(date).toBeVisible();
+    await date.fill('2026-12-15');
+    await expect(date).toHaveValue('2026-12-15');
+    await card.getByLabel(lang === 'en' ? 'Time in Thailand' : 'เวลาประเทศไทย').selectOption('14:30');
+    await expect(date).toHaveValue('2026-12-15');
+    await card.getByRole('button', { name: lang === 'en' ? 'Save visit' : 'บันทึกนัดหมาย', exact: true }).click();
+    expect(actions.at(-1)).toEqual({ action: 'report-outcome', deliveryId: id, outcome: 'site_visit', revision: 0, siteVisitAt: '2026-12-15T07:30:00.000Z' });
+  });
+}
 
 test('desktop previous and next stay in the tab and Next waiting opens the oldest waiting enquiry', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 930 });

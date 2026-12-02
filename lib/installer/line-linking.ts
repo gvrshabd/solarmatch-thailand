@@ -2,7 +2,6 @@ import { getRuntimeEnv } from '@/lib/server/runtime';
 import { encodeBase64Url,hmacSha256,sha256 } from '@/lib/server/crypto';
 import { assertPlatformRequest } from './platform';
 import { getPlatformSettings } from './settings';
-import { platformAudit } from './deliveries';
 import {stagingLineBudget} from './staging-line-budget';
 import { lineAccountLinkUrl,requestLinkToken,sendAccountLinkInvitation,verifyLineWebhook,type LineConfig,type LineEvent } from './providers/line';
 import {ProviderError} from './providers/common';
@@ -37,23 +36,30 @@ export async function beginLineLink(db:D1Database,companyId:string,request:Reque
     throw error;
   }
 }
-/** Called only after the portal authenticates and scopes a company owner. */
-export async function unlinkLine(db:D1Database,companyId:string,actor:string){
-  const now=new Date().toISOString();
-  const results=await db.batch([
+/** Reusable statements so account removal and LINE invalidation share one transaction. */
+export function lineUnlinkStatements(db:D1Database,companyId:string,actor:string,now:string,onlyWithoutOwner=false){
+  const scope=`WITH unlink_scope AS (SELECT id FROM solar_company_partners WHERE id=?${onlyWithoutOwner
+    ? " AND NOT EXISTS(SELECT 1 FROM installer_memberships WHERE company_id=solar_company_partners.id AND role='owner')" : ''})`;
+  const prepare=(sql:string,...values:(string|number|null)[])=>db.prepare(`${scope} ${sql}`).bind(companyId,...values);
+  return [
     // Invalidate unused invitations for both the current connection and any
     // unfinished company challenge before clearing either source of identity.
-    db.prepare(`UPDATE installer_line_invitations SET consumed_at=? WHERE consumed_at IS NULL AND line_user_id IN
-      (SELECT line_user_id FROM solar_company_partners WHERE id=? AND line_user_id IS NOT NULL UNION SELECT line_user_id FROM installer_line_links WHERE company_id=? AND consumed_at IS NULL)`).bind(now,companyId,companyId),
-    db.prepare('UPDATE installer_line_links SET consumed_at=? WHERE company_id=? AND consumed_at IS NULL').bind(now,companyId),
-    db.prepare(`UPDATE installer_outbox SET state=CASE WHEN state='sending' THEN 'cancelled' ELSE 'action-required' END,
+    prepare(`UPDATE installer_line_invitations SET consumed_at=? WHERE consumed_at IS NULL AND line_user_id IN
+      (SELECT line_user_id FROM solar_company_partners WHERE id IN(SELECT id FROM unlink_scope) AND line_user_id IS NOT NULL UNION SELECT line_user_id FROM installer_line_links WHERE company_id IN(SELECT id FROM unlink_scope) AND consumed_at IS NULL)`,now),
+    prepare('UPDATE installer_line_links SET consumed_at=? WHERE company_id IN(SELECT id FROM unlink_scope) AND consumed_at IS NULL',now),
+    prepare(`UPDATE installer_outbox SET state=CASE WHEN state='sending' THEN 'cancelled' ELSE 'action-required' END,
       last_error='line_unlinked',lease_until=NULL,updated_at=? WHERE kind='installer-delivery' AND state IN('pending','failed','sending','action-required')
-      AND delivery_id IN(SELECT id FROM lead_recipient_deliveries WHERE partner_id=?) RETURNING id`).bind(now,companyId),
-    db.prepare(`UPDATE lead_recipient_deliveries SET notification_status='action-required',updated_at=? WHERE partner_id=?
-      AND withdrawal_suppressed=0 AND EXISTS(SELECT 1 FROM installer_outbox o WHERE o.delivery_id=lead_recipient_deliveries.id AND o.last_error='line_unlinked')`).bind(now,companyId),
-    db.prepare('UPDATE solar_company_partners SET line_user_id=NULL,line_link_generation=line_link_generation+1,updated_at=?,updated_by=? WHERE id=?').bind(now,actor,companyId),
-    platformAudit(db,actor,'line-unlinked',companyId),
-  ]);
+      AND delivery_id IN(SELECT id FROM lead_recipient_deliveries WHERE partner_id IN(SELECT id FROM unlink_scope)) RETURNING id`,now),
+    prepare(`UPDATE lead_recipient_deliveries SET notification_status='action-required',updated_at=? WHERE partner_id IN(SELECT id FROM unlink_scope)
+      AND withdrawal_suppressed=0 AND EXISTS(SELECT 1 FROM installer_outbox o WHERE o.delivery_id=lead_recipient_deliveries.id AND o.last_error='line_unlinked')`,now),
+    prepare('UPDATE solar_company_partners SET line_user_id=NULL,line_link_generation=line_link_generation+1,updated_at=?,updated_by=? WHERE id IN(SELECT id FROM unlink_scope)',now,actor),
+    prepare(`INSERT INTO audit_events(id,actor_email,action,entity_type,entity_id,created_at)
+      SELECT ?,?,'installer.line-unlinked','installer_platform',id,? FROM unlink_scope`,crypto.randomUUID(),actor,now),
+  ];
+}
+/** Called only after the portal authenticates and scopes a company owner. */
+export async function unlinkLine(db:D1Database,companyId:string,actor:string){
+  const results=await db.batch(lineUnlinkStatements(db,companyId,actor,new Date().toISOString()));
   return {status:'not-connected' as const,notificationsRequireAction:results[2].results.length};
 }
 async function applyAccountLink(db:D1Database,event:LineEvent){

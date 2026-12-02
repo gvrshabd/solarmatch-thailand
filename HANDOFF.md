@@ -1,45 +1,41 @@
 # Handoff: SolarMatch Installers
 
-## Next task
-Independent review and improvement of the installer app by a second agent. Review the work from `34a3fd9` to the head of `feat/installer-mobile-app`, reproduce real problems, fix them, and prove each fix. A review alone is not the deliverable.
+## Current work
 
-Work on a new branch, `codex/installer-review`, cut from `feat/installer-mobile-app`. Open a draft pull request into `feat/installer-mobile-app`, so the changes can be read apart from [PR #2](https://github.com/gvrshabd/solarmatch-thailand/pull/2).
+Review delivered in [draft PR #3](https://github.com/gvrshabd/solarmatch-thailand/pull/3), `codex/installer-review` into `feat/installer-mobile-app`, based on `08fc544`. Do not merge or deploy. Read `CLAUDE.md`, `AGENT_STATE.md`, `mobile/README.md`, `mobile/STORE_RELEASE.md` and `mobile/review/codex/VERIFICATION.txt`.
 
-## Context needed
-- Read `CLAUDE.md` (rules), `AGENT_STATE.md` (what is proven), `mobile/README.md` (run it, device checklist) and `mobile/STORE_RELEASE.md` (blockers).
-- The four commits to review: `143b11a`, `41dd158`, `3271c51`, `e819822`. Later commits only add memory files.
-- `git diff 34a3fd9..e819822` is the whole change. Riskiest files: `components/installers/next-step.tsx`, `next-step-helpers.ts`, `keyboard.ts`, `portal.tsx`, `lib/installer/account-deletion.ts`, `app/api/installer/portal/route.ts`, `mobile/android/.../InstallerActivity.java`, `mobile/ios/SolarMatch/PortalController.swift`.
-- Run it: use the compiled local preview in `mobile/README.md` with a synthetic company from `docs/installer-demo-local.md`. For Android, run `adb reverse tcp:3000 tcp:3000`, then `gradlew.bat assembleDebug testDebugUnitTest lintDebug` in `mobile/android` with JDK 17 and SDK 36. Open the app from its icon.
-- Two Pulse tests on each browser engine fail unless a second server runs on port 3002. The full suites were not rerun after the last test fix.
-- Android WebView text zoom does not reach CSS container queries, so the portal sets `data-large-text` on `<html>`.
-- `adb shell input` bypasses TalkBack.
+Final application source is `3cb324b`. Lint/typecheck and all 776 unit tests passed. All 400 browser cases are covered: Chromium 200 passed; WebKit 199 passed plus one existing service-worker skip. Initial parallel Pulse timing failure is preserved; the complete file passed 38/38 unchanged with one worker. No missing/duplicate cases, weakened assertions/timeouts or new skips. See the report instead of treating this as one uninterrupted green run.
 
-## Leads
-Found by rereading the code. **None is reproduced.** Confirm each before changing anything, and drop the ones that are wrong.
+Android build, three unit tests, lint and five instrumentation tests passed. Live emulator checklist and actual 200% Company layouts are separately documented. Final form follow-up verified Thai visit only; English visit and both password cases were not run after two navigation timeouts. No timeout was raised or form submitted. Native session restoration was confirmed after attempt 1 only; attempt 2 reached neither sign-out nor credential entry.
 
-1. **Account deletion race.** The other-members count is read before the batch. Two last members deleting together might both see one other, which would leave a company with no members, still accepting enquiries and not flagged for review.
-2. **Account deletion is not one step.** `unlinkLine` runs before the batch. If the batch then fails, LINE is already disconnected and the account still exists. Member roles are not considered when an owner leaves staff behind.
-3. **Undo uses the phone's clock.** The server sends `undoExpiresAt` six seconds ahead and the page compares it with `Date.now()`. A phone running more than six seconds fast never shows Undo.
-4. **One pending call.** Calling a second enquiry overwrites the first, so “How did the call go?” is lost for the first one.
-5. **Server errors look like lost connection.** Android shows “Check your connection” for any main-frame HTTP status of 400 or more.
-6. **No crash backoff on Android.** A page that keeps stopping its renderer is reloaded without limit. iOS tracks `lastTermination`; compare the two.
-7. **Keyboard check.** The 150px rule keeps the tallest height seen at the current width. Check split screen, a page opened with the keyboard already up, and a hardware keyboard.
-8. **Large text flag.** Set once when the portal mounts, so iOS Dynamic Type changes while the app is open may be missed. Only `next-step.css` uses it.
-9. **Activity recreation.** `configChanges` omits `uiMode`, `screenLayout` and `density`. Check whether switching dark mode or resizing a split window loses a half-typed visit, quote or text.
-10. **SMS length.** The missed-call text is three parts in Thai and two in English. A shorter one may cost installers less. Thai wording needs native review.
-11. **Session and backup.** The exclusion from backup and phone transfer is configured but never exercised.
+No test servers or emulator remain running. Isolated local safety holds were restored and the fixed clock cleared. Public reports/screenshots contain synthetic data only; raw authentication-bearing traces stay private. Evidence and continuity changes are documentation-only after `3cb324b`.
 
-## Then
-- Device checklist on a real Android phone over USB. TalkBack by hand and the calendar editor matter most.
-- iOS: on a Mac with Xcode 26, compile `mobile/ios` and run the checklist. The Swift has never been compiled.
-- Once the owner chooses a release origin, set `installerReleaseOrigin` (Android) and `INSTALLER_PORTAL_ORIGIN` (iOS).
-- Apply the owner's other decisions in the order listed in `mobile/STORE_RELEASE.md`.
+## Original 11 leads: disposition
 
-## Don't
-- Don't merge, deploy, run remote migrations, change production configuration or submit to a store.
-- Don't use real homeowner data, enable live payments or messaging, or add secrets. Use dummy contacts, and cancel before a call or text goes out.
-- Don't weaken same-origin HTTP-only sessions, company isolation, withdrawal redaction, the three-company cap, notes conflict protection or the credit and claim rules.
-- Don't cache customer records offline. Read commercial values from the server.
-- Don't re-enable credit purchases in store builds without the owner's billing decision.
-- Don't loosen a test, raise a timeout or skip a case to get a pass.
-- Don't repair the Workers Builds integration without asking the owner. It points at production.
+| Lead | Status and evidence |
+| --- | --- |
+| 1 Deletion race | Confirmed/fixed: concurrent final-owner SQLite regression. |
+| 2 Partial LINE deletion / staff | Confirmed/fixed: rollback fault, last-owner safeguards; no role promotion. |
+| 3 Phone clock / Undo | Confirmed/fixed: ±60s browser clock and delayed acknowledgment; server 6001ms rejection retained. |
+| 4 Single pending call | Confirmed/fixed: multi-ID storage/selective clearing regression; no customer records cached. |
+| 5 HTTP errors | Confirmed/fixed Android: baseline-failing 503 callback instrumentation. iOS unverified. |
+| 6 Renderer loop | Confirmed/fixed Android: repeated callback recovery stops; no OS-induced crash claim. |
+| 7 Keyboard heuristic | Confirmed/fixed Android API 30+ native IME signal; hardware keyboard/split matrix and other-platform fallback remain unverified. |
+| 8 Large-text flag | Confirmed/fixed browser/Android, including live native text-size change. iOS Dynamic Type unverified. |
+| 9 Activity recreation | Confirmed/fixed actual Android night-mode change retains drafts. Full window/density matrix unverified. |
+| 10 SMS length | Confirmed/fixed shorter bilingual defaults; actual Thai composer: 2 parts, canceled. Thai draft; no carrier billing proof. |
+| 11 Session backup | Rejected for exercised local backup: "Backup is not allowed". Physical device transfer remains unverified. |
+
+Additional fixed problems include stale contacts/enquiries, hidden older inbox entries, staff-link races, session/password/draft isolation, revision rebasing, lost foreground notes, focus/subscription races and demonstrated 200% clipping. The report lists severity, failing-before evidence and limitations.
+
+## Next concrete step after the review PR
+
+Complete the interrupted Android English visit and bilingual password checks at actual 200% system text, recording the unresolved navigation-timeout limit. Use a Mac with Xcode 26 to build iOS and reproduce saved-English startup, pageZoom 160% cap and server-error copy. Then run the checklist on real Android/iPhone with spoken readers, poor signal and a signed-in calendar. Physical transfer and hardware-keyboard/split-window behavior need devices. Do not infer iOS correctness from WebKit tests.
+
+Owner decisions remain release/reviewer origin, retention/deletion/refunds, billing classification, signing, disclosures/listing, native Thai approval and push accounts. Do not decide these in engineering.
+
+## Keep these boundaries
+
+No merge, deploy, remote migrations, production config, Workers Builds repair or store submission. No live providers, real homeowner data, credentials or local paths in tracked files. Preserve HTTP-only same-origin sessions, company/consent isolation, withdrawal redaction, three-company cap, notes/workflow revisions, credit/claim rules and server-owned pricing. No customer-record offline cache. Store builds cannot sell credits. Never edit existing migrations or weaken/skip tests to get a pass.
+
+Last updated: 2026-12-02 (ICT)

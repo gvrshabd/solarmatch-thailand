@@ -1,4 +1,6 @@
 export type InstallerLanguage = 'th' | 'en';
+export type InstallerInboxTab = 'waiting' | 'active' | 'closed';
+export type InstallerInboxQuery = {tab?:InstallerInboxTab;query?:string;cursor?:string};
 export type InstallerCompany = {
   id: string; name: string; approvalStatus: string; contactName: string; phone: string;
   serviceAreas: string[]; supportedProducts: string[]; dailyLimit: number; paused: boolean;
@@ -39,9 +41,10 @@ export type InstallerPortalData = {
   packages: { id: string; nameTh: string; nameEn: string; credits: number; amountMinor: number; currency: string; taxLabel: string }[];
   balance: { available: number; reserved: number; trialRemaining: number; debt: number };
   deliveries: InstallerDelivery[];
+  deliveryPage?: {ids:string[];nextCursor:string|null;counts:Record<InstallerInboxTab,number>;tab?:InstallerInboxTab;query:string};
   orders: { id: string; status: string; amountMinor: number; currency: string; credits: number; createdAt: string; refundedMinor?:number; reversedCredits?:number; receiptReference: string | null }[];
   ledger: { id: string; kind: string; units: number; sourceId?:string|null; availableDelta?:number; reservedDelta?:number; trialDelta?:number; debtDelta?:number; reason: string; createdAt: string }[];
-  claims: { id: string; deliveryId: string; reason: string; status: string; submittedAt: string; decision: string | null }[];
+  claims: { id: string; deliveryId: string; enquiryReference?: string; reason: string; status: string; submittedAt: string; decision: string | null }[];
   terms: { version: string; textTh: string; textEn: string; acceptedAt: string | null };
   integrations: { paymentsEnabled: boolean; paymentMethods: string[]; lineConfigured: boolean; mode: string };
   availability?: { platformPaused: boolean; allocationPaused: boolean; notificationsEnabled: boolean; canManage: boolean };

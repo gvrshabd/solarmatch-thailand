@@ -59,6 +59,19 @@ describe('allocation separates trusted server modes',()=>{
 });
 
 describe('withdrawn financial delivery access',()=>{
+  it('keeps scoped claim references available outside the current inbox page, including redacted financial access',async()=>{
+    const d=await delivery();const filed=await claim(d.id);
+    fixture.sqlite.prepare("UPDATE lead_recipient_deliveries SET outcome_status='won' WHERE id=?").run(d.id);
+    const reference=`SM-${d.id.slice(0,8).toUpperCase()}`;
+    const closed=await getPortalData(fixture.d1(),session(),undefined,{tab:'waiting'});
+    expect(closed.deliveries).toEqual([]);
+    expect(closed.claims[0]).toMatchObject({id:filed.id,enquiryReference:reference});
+    await suppressEnquiry(fixture.d1(),d.enquiryId,'Synthetic withdrawal','fixture');
+    const withdrawn=await getPortalData(fixture.d1(),session(),undefined,{tab:'waiting'});
+    expect(withdrawn.deliveries).toEqual([]);
+    expect(withdrawn.claims[0]).toMatchObject({id:filed.id,enquiryReference:reference,reason:'withdrawn-claim',decision:null});
+    expect((await getPortalData(fixture.d1(),session('owner2'),undefined,{tab:'waiting'})).claims).toEqual([]);
+  });
   it('does not expose homeowner details in claim free text after withdrawal',async()=>{
     const d=await delivery(),marker='SYNTHETIC_WITHDRAWN_CLAIM_PERSONAL_MARKER';
     const filed=await createClaim(fixture.d1(),company,d.id,marker,marker);
