@@ -247,7 +247,7 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
    const params=new URLSearchParams({lang:en?'en':'th'});
    if(appMode&&(body.action==='checkout'||body.action==='authorize-payment'))params.set('surface','installer-app');
    const response=await fetch('/api/installer/portal?'+params,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin'});
-   const result=await response.json() as {undoId?:string;undoExpiresAt?:string;undoWindowMs?:number;error?:string;instructions?:string;shareUrl?:string;checkout?:Record<string,unknown>;orderId?:string;order?:{id:string};qrImageUrl?:string;checkoutUrl?:string;authorizationUrl?:string;url?:string};
+   const result=await response.json() as {companyId?:string;undoId?:string;undoExpiresAt?:string;undoWindowMs?:number;error?:string;instructions?:string;shareUrl?:string;checkout?:Record<string,unknown>;orderId?:string;order?:{id:string};qrImageUrl?:string;checkoutUrl?:string;authorizationUrl?:string;url?:string};
    if(!response.ok){
     const message=portalErrorMessage(response.status,result.error,en);
     if(response.status===401){clearAccountState();setData(null);}
@@ -278,6 +278,11 @@ export function InstallerPortal({deliveryId,appMode=false,publicConfig={accounts
    else if(body.action==='set-accepting')setMessage(body.accepting?t('เปิดรับคำขอแล้ว','Accepting preference switched on.'):t('พักรับคำขอแล้ว','Enquiries paused.'));
    else if(body.action!=='revoke-share-link'&&!(appMode&&['report-outcome','log-activity','undo-activity'].includes(body.action)))setMessage(result.instructions||t('บันทึกแล้ว','Saved.'));
    const refreshed=await refreshAfterWrite();
+   // Creating a company changes the account scope and clears old UI state.
+   // Reannounce only this acknowledged creation, never another user's/company's.
+   if(body.action==='create-company'&&result.companyId&&refreshed?.company?.id===result.companyId&&refreshed.session.user.id===data?.session.user.id){
+     setMessage(result.instructions||t('บันทึกแล้ว','Saved.'));
+   }
    if(body.action==='report-outcome'||body.action==='log-activity'||body.action==='undo-activity'){
      syncDeliveryTab(refreshed,body.deliveryId);
      return {ok:true,undoId:result.undoId,undoExpiresAt:result.undoExpiresAt,undoWindowMs:result.undoWindowMs};
