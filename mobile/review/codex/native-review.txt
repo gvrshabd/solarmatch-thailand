@@ -1,0 +1,72 @@
+SolarMatch native review — 2 December 2026
+
+Commits
+- 92cc6d0: retain Android drafts across configuration changes; separate server/connection errors; bound renderer recovery; publish native IME state.
+- 63f0154: publish native background, foreground and text-size signals. Browser consumers are separate commits by the other reviewers.
+
+Lead findings
+5. CONFIRMED AND FIXED on Android. A main-frame HTTP 503 callback displayed “Check your connection”. The regression fails on archived 08fc544 and passes on the fixed APK. Server errors now identify a server response and status. Actual transport loss still shows connection advice. New Thai error strings are marked draft for native review. iOS error wording remains a source finding, not a reproduced fix.
+6. CONFIRMED AND FIXED. Two successive renderer-termination callbacks kept recreating/reloading the Android WebView. The same regression fails on 08fc544 and passes fixed. Repeated failure within 10 seconds stops automatic recovery and offers explicit retry. Monotonic elapsed time is used. This is callback injection in the actual emulator shell, not an induced operating-system renderer crash.
+9. CONFIRMED AND FIXED on Android. An actual UiModeManager night-mode change destroyed the baseline Activity and its synthetic unfinished quote/text. The regression fails before and passes after. Android handles appearance, density, screen-layout, font and keyboard configuration changes while keeping drafts only in the live WebView. Actual live font/theme changes also retained a quote. Split-window resizing was not exercised end-to-end.
+11. PARTLY VERIFIED; PHONE TRANSFER REMAINS OPEN. Android package excludes ALLOW_BACKUP. A local-only Backup Manager transport returned “Backup is not allowed” for the app. Original transport restored and backup manager disabled afterward; no cloud backup ran. Phone-to-phone transfer was not tested. Transfer exclusion XML inspection is not transfer proof.
+
+Additional native findings
+- P1: Real app switching did not save dirty notes. With Android Settings actually foreground, WebView visibility remained “visible” and the note stayed “Unsaved changes”. Explicit blur saved it. Fixed with a first-party native background event and the protected web save consumer. New fifth native test failed before the change, then passed. On the final APK/compiled web, the same live Settings switch saved the dirty synthetic note while document visibility still remained visible.
+- P2: Live Android system text-size changes increased computed font size without a DOM style mutation/resize, so the large-text layout flag stayed absent. Native text-size signal plus web listener now sets the flag without reloading. Live font_scale 1→2 produced root 32px and data-large-text at 390dp. Native lifecycle and browser regressions cover the signal and consumer separately.
+- P2: Correctly loaded native 200% company captures showed clipped Thai province labels and English Nonthaburi, even though document scrollWidth showed no horizontal overflow. At390dp, a 154px tile contained a 159.995px Nonthaburi span at 29px font. Final CSS fix/proof is owned by the web reviewers. The initial captures were before the final CSS fix; see final native verification below.
+- Root lead7: Native API 30+ IME visibility now reaches the web keyboard hook. Injected closed/open/closed WindowInsets regression fails before and passes after. Actual notes/quote keyboard visibility was checked separately below.
+
+Final Android checks
+- JDK 17, SDK 36; gradlew.bat assembleDebug testDebugUnitTest lintDebug: PASSED. Three unit tests, no failed/skipped tests, Android lint “No issues found”. Build 1m 35s.
+- Final native instrumentation: PASSED 5/5, 20.905s. Four exact final tests first failed at their intended assertions against archived 08fc544 production source. Fifth lifecycle test failed against the earlier fixed APK before lifecycle source changes, then all five passed.
+- Existing SDK platform instrumentation runner is test-only. No production dependency added.
+- SDK XML-version and Gradle-deprecation warnings remain; they did not fail build/lint.
+
+Android 16 sm36 emulator checklist (synthetic accounts only)
+1. PASS. Signed in, opened an enquiry, dialer opened with dummy phone, canceled; returned to the call-outcome question. Repeated while am kill stopped the app behind dialer; relaunch restored enquiry/question and session. Session also persisted after emulator/app cold restart. No call placed.
+2. PASS. Actual Google Messages composer received the intact 105-character Thai draft and dummy recipient; showed 29/2, i.e. two SMS parts. Left unsent and canceled. This replaces the prior longer three-part draft; new Thai needs native review.
+3. PARTIAL. Saved tomorrow 10:00 Bangkok through visit UI; generated native calendar start matched 10:00 and the app handed off to Google Calendar. Calendar editor/date/end time were not verified. Prior Claude report also did not see a signed-in editor.
+4. PASS AFTER FIX. Actual dirty note→Android Settings→return saved successfully on final native/web build. Baseline claim of pass was contradicted by reproduction above.
+5. PASS. Android Back from enquiry returned to inbox, then Android launcher. Initial boot System UI ANR interfered with key input; dismissed system dialog and repeated, confirming actual URL and launcher top-resumed activity. This was an emulator/system dialog, not an app crash.
+6. PASS. Actual software IME: note textarea bottom 465.95px < viewport 527px and dock hidden; quote amount bottom 411.67px < viewport 494px. Typed dummy 123450, then canceled without recording quote.
+7. PARTIAL / BUG FOUND. Actual system font 200%, 390dp width checked inbox/enquiry/credits/company in both languages, with root 32px and no document sideways scroll. Native screenshots reveal clipped service-area labels and crowded English navigation labels (later browser checks confirmed clipping at 320px); final CSS review handles these. Do not claim all largest-text layouts passed. Live flag-update fix is separately proven. No iOS Dynamic Type test.
+8. NOT RUN: spoken TalkBack and VoiceOver. DOM/native UI inspection is not screen-reader speech/gesture verification.
+9. PASS FOR TRANSPORT SIMULATION ONLY. Removed adb reverse at cold launch→actual native connection screen; restored reverse and tapped Try again→signed-in workspace. CacheStorage keys were [] while signed in. This is loopback transport loss, not physical radio/airplane-mode/poor cellular signal proof.
+10. PASS. Used a dedicated new synthetic account. Wrong password refused deletion; correct password deleted it and returned to sign-in; subsequent sign-in returned 401. Main demo and isolated fixtures preserved; demo signed in again afterward.
+
+Public screenshot selection
+- screenshots/native/th-before-company-390-200.png and en-before-company-390-200.png are actual loaded Android WebView captures before the final CSS fixes.
+- screenshots/native/th-after-company-390-200.png and en-after-company-390-200.png show the verified final Company layout at actual system text 200%.
+- screenshots/native/en-after-company-320-200.png shows the verified narrower English layout.
+- native-metrics.json contains the final measured fonts and bounds for all three cases.
+- The full baseline matrix, intermediate failures, navigation crops and CHECKS.txt remain in the delivered local evidence folder; they are not all included in this representative repository package. No loading frame is counted as proof.
+
+Not run / launch limits
+- No real phones. No iOS simulator/hardware or Xcode build on this Windows host.
+- Source-only iOS follow-up: saved English URL may be rewritten to Thai on startup; pageZoom caps Dynamic Type at 1.6; server failures still advise checking connection. Reproduce on Mac before changing Swift.
+- No real phone-to-phone transfer; no spoken screen reader; no signed-in calendar editor; no Play Store install/Open path; no split-window/hardware-keyboard matrix; no physical poor-signal test.
+- Unsubmitted visit/quote/text drafts deliberately remain memory-only and cannot survive process death. Customer records were never cached offline.
+- Emulator settings restored (font 1, default size/density, auto night mode, hardware-keyboard IME preference); emulator stopped. No Gradle daemons running.
+
+Evidence logs retained in work: native-baseline-final-tests.txt; native-after-tests.txt; native-lifecycle-before.txt; native-final-tests.txt; native-final-build.txt; native-sms.xml. These are local scratch evidence, not public tracked files.
+
+Focused native CSS follow-up after f8f936d
+- Actual Android 200% service-area text now passes containment at 390dp in both languages: font 29px preserved, all six labels per language fit their button bounds. Loaded company captures were inspected.
+- Actual Android 200% English navigation passes at 320dp in inbox and credits (28px labels). English Company initially failed: the 68px H1 kept its 305.32px minimum-content width, moving the 48px account menu to x333.32..381.32 beyond the 320px physical viewport. Root fixed the heading wrapping in da56c68; final native verification below passes.
+- The full Thai 320 navigation matrix was not completed. No overall 320 native layout pass is claimed. The full CHECKS.txt and original failure metrics are delivered local evidence, outside this representative public package; the final numeric measurements are in native-metrics.json.
+
+Final native CSS verification after da56c68
+- All three focused cases passed together: English and Thai Company at 390dp/system 200%, then English Company at 320dp/system 200%. All captures are actual WebView CDP screenshots and were visually inspected after loading.
+- At 390dp, English heading remains 68px, Thai heading remains 60px (existing base 34px and 30px respectively), province labels remain 29px. All six labels in each language fit their buttons horizontally and vertically. Account menu and navigation stay inside the physical viewport.
+- At 320dp, English heading/account/navigation now fit; screen width, visual viewport, document clientWidth/scrollWidth and window innerWidth all equal 320px. Navigation labels remain 28px. No font-size cap was added.
+- Public final files: screenshots/native/en-after-company-390-200.png, th-after-company-390-200.png, en-after-company-320-200.png and native-metrics.json. Earlier failures and the navigation-only crop are delivered locally, with failures explicitly labeled before-heading-fix.
+- The first capture attempt lost the inspected WebView target; a reconnect succeeded. An incorrect English-only font assertion for Thai was corrected against existing source (Thai 30px to 60px), with all containment assertions retained. No timeout raised or case skipped. Emulator settings restored and emulator stopped; no further Gradle build or application writes.
+
+
+Final native form follow-up on compiled source 3cb324b
+- PARTIAL: Thai visit fields passed at actual Android system font 200% and 390dp. The full date 12/15/2026 and time 14:30 are readable in visually inspected WebView screenshots. Both inputs retain 32px computed fonts, fit within the form and physical viewport, and show complete glyph ink: approximately 23.94px painted height against a 23px canvas reference, inside 66.86px fields. CSS content-height alone was not used as a clipping oracle.
+- First attempt then exceeded the unchanged 8-second page.goto load timeout navigating to the English enquiry, before that check. Main synthetic demo login was confirmed during cleanup. Original attempt measurements remain in delivered local evidence; the public verified summary is screenshots/native-forms/verification-summary.json.
+- One bounded unchanged retry timed out at initial English inbox navigation. Cleanup's sign-in confirmation navigation also timed out; that retry never reached sign-out or credential entry. No third attempt and no timeout increase. Timeout cause is unestablished; readyState/DOM at failure was not retained.
+- English visit and both Thai/English password cases are NOT RUN on native Android for this late-CSS follow-up. Their separate browser results do not upgrade these native statuses. The previous native Company layout proof remains separate.
+- No form Save, send or delete action occurred; recorded workflow POST list is empty. Both attempts completed default display/font/theme/keyboard-setting restoration commands and emulator stop without reported errors; final adb devices showed no device. Session restoration was verified after attempt 1, but not reverified after attempt 2.
+- Public evidence: screenshots/native-forms/th-visit-form-390-200.png, th-visit-date-390-200.png, th-visit-time-390-200.png, th-visit-viewport-390-200.png and verification-summary.json in that same directory. This is one verified case, not four completed cases. Raw retry metrics and sanitized failure logs remain delivered local or private scratch evidence.

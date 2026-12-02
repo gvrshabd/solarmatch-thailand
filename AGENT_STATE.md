@@ -1,44 +1,40 @@
 # Agent State: SolarMatch Thailand
 
-Covers the installer app on `feat/installer-mobile-app` ([PR #2](https://github.com/gvrshabd/solarmatch-thailand/pull/2)). For the rest of the site, see `README.md`, `ARCHITECTURE.md` and `docs/`.
-
-This repository is public. Keep credentials, real customer data and local account details out of this file.
+Covers the installer app on `feat/installer-mobile-app` ([PR #2](https://github.com/gvrshabd/solarmatch-thailand/pull/2)) and independent fixes in [draft PR #3](https://github.com/gvrshabd/solarmatch-thailand/pull/3), from `codex/installer-review` into that feature branch. This public repository must contain no credentials, real customer data or local account details.
 
 ## Status
-PR #2 is open. The last code commit is `e819822`; later commits only add memory files. A second agent is about to review it on `codex/installer-review`. Nothing is merged, deployed, signed or submitted to a store. Production installer mode is off.
 
-## Done and verified
-Synthetic accounts only. No call or text was sent.
+Review delivered from clean, latest base `08fc544`; the complete `34a3fd9..e819822` change was read. Final application source is `3cb324b`; later commits contain evidence and continuity documentation. No merge, deployment, remote migration, release signing or store submission was performed. Production configuration and Workers Builds integration are unchanged.
 
-- **Android 16 emulator:** sign-in, session after restart, Call and return, return after the app is killed, Thai SMS draft, notes on switching apps, Back, keyboard, text at 100 to 200%, offline launch and retry, account deletion. Results per item are in `mobile/README.md`.
-- **Android build:** debug APK, 3 unit tests and lint pass.
-- **Unit and static:** 754 unit tests and TypeScript pass; ESLint has 0 errors and 15 warnings.
-- **Browser suites, all installer specs:** mobile Chromium 116 passed, 17 skipped, 2 failed. iPhone WebKit 114 passed, 2 skipped, 3 failed. Two Pulse failures on each engine need a server on port 3002. The third WebKit failure was a notes test that typed too early. After the test fix it passed 40 of 40 repeats and the notes spec passed 6 of 6 on both engines. The full suites were not rerun after that fix.
-- **Opt-in real-database journey:** passes on both engines.
+## Verified fixes
 
-## Partly verified
-- **Calendar:** the correct time reached Google Calendar. Its editor needs a signed-in account.
-- **TalkBack:** names, roles and states are right. Speech was not checked.
-- **Session left out of backup and phone transfer:** configured, but no backup or transfer was run.
-- **Duplicate app copy:** reproduced and fixed with an `am start` launch. Not tried from Google Play's Open button.
+- Atomic deletion and LINE disconnection; final-owner pause/operator review; staff links revoked with mint/read races closed. Staff are not promoted.
+- Company-scoped inbox paging/private search reaches older waiting enquiries. Claim links survive paging and withdrawal redaction.
+- Monotonic Undo, separate pending calls, memory-only interrupted form drafts and original workflow revisions. Notes conflict protection remains intact.
+- Foreground/reconnect refresh, stale-response and identity isolation, including deletion-password clearing. Subscription, overlapping-refresh and delayed-focus races are fixed; company creation retains its acknowledged confirmation.
+- Android renderer backoff, HTTP/transport distinction, configuration-change draft retention, native keyboard/lifecycle/text-size signals and actual background note saving.
+- Demonstrated bilingual large-text navigation, service labels, Company heading, visit controls, password entry and public deletion text. Shorter SMS; new Thai remains draft for native review.
 
-## Not verified
-- Any real phone.
-- Anything on iOS. The Swift changes have never been compiled; this needs a Mac with Xcode 26.
+## Verification
 
-## Active bugs
-- None reproduced in the installer app. `HANDOFF.md` lists 11 suspected weak spots found by rereading the code; none is confirmed.
-- The Cloudflare "Workers Builds: solarmatch-thailand" check fails at once on every commit looked at, including `main`. It targets the production service, so a repaired integration might deploy on push. Not investigated or changed.
+Synthetic accounts only; no call or message sent. See `mobile/review/codex/VERIFICATION.txt`, `verification-results.json`, the screenshot gallery and native report for exact scopes and all 11 lead dispositions.
 
-## Open decisions
-All belong to the owner. Details and priority order are in `mobile/STORE_RELEASE.md`.
+- `pnpm lint`: zero errors, 15 existing warnings. `pnpm typecheck`: passed.
+- `pnpm test --maxWorkers=1`: 776/776, 97 files, no skipped tests (140.92s). Compiled local build passed.
+- All 400 browser cases in 27 installer specs are covered: Chromium 200 passed; WebKit 199 passed plus one existing service-worker skip. Both Pulse disabled-server cases per engine ran on port 3002. No inventory omissions or duplicates.
+- Initial current-source batches: 398 passed, one Pulse global-budget failure, one skip. The test ended before the intentional interaction pause could expire. The entire Pulse file then passed 38/38 unchanged with one worker. This is not one uninterrupted all-green run; the report preserves the failure. No timeout/assertion was loosened and no case was newly skipped.
+- Android JDK 17 / SDK 36: `assembleDebug testDebugUnitTest lintDebug` passed; three unit tests and clean lint. Native instrumentation 5/5 with failing-before evidence.
+- Android 16 emulator: calls/process restart, unsent SMS, real app-switch note saving, Back, software IME, simulated transport-loss recovery and synthetic deletion passed. Local Backup Manager denied backup; phone transfer is unverified.
+- Actual 200% Company layout passed Thai/English 390dp and English 320dp. Final form follow-up: Thai visit passed; English visit and both password cases were not run after two bounded navigation timeouts. Their browser results do not establish native passes.
+- Thai/English before/after screenshots at 390px and 100/200% root text are delivered. Actual native font zoom is separate; root-font simulation does not uniformly enlarge fixed-pixel styles.
+- Preview servers and emulator stopped. Isolated local database verified: collection off, delivery paused, payments/notifications off, test clock cleared. Emulator session restoration was confirmed after the first final-form attempt, not reverified after the second.
 
-- HTTPS release origin and reviewer environment
-- Retention period and deletion timeline
-- Refund process for unused credits
-- Billing classification
-- Signing and app identifiers
-- Store listing, privacy policy and Thai copy review
-- Push notifications (recommended before App Store review)
+## Remaining launch blockers
 
-Last updated: 2026-12-02 04:03 ICT
+Complete the interrupted native field checks; build/run iOS on a Mac and test real Android/iPhone poor signal, spoken TalkBack/VoiceOver and a signed-in calendar. Physical transfer and hardware-keyboard/split-window behavior remain unverified. iOS saved-English startup, 160% zoom cap and server-error wording are source findings needing reproduction. Unsaved workflow drafts remain memory-only across process death.
+
+Owner decisions: release/reviewer origin, retention/deletion and refunds, billing classification, signing, listing/privacy disclosures, native Thai approval and push-provider accounts. See `mobile/STORE_RELEASE.md` for priority and policy references.
+
+The prior "no reproduced bugs", background-note pass and broad largest-text pass were contradicted. The untouched baseline 754-test claim was not independently completed; incomplete historical browser runs are not passes. The production Workers Builds failure was not investigated or changed.
+
+Last updated: 2026-12-02 (ICT)
