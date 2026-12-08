@@ -23,13 +23,15 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
   const [message, setMessage] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
-  const [undo, setUndo] = useState<{ id: string; until: number; label: string } | null>(null);
+  // `revision` is the enquiry's revision right after the write this Undo reverses.
+  const [undo, setUndo] = useState<{ id: string; until: number; label: string; revision?: number } | null>(null);
   const [manualCopy, setManualCopy] = useState('');
   const keyboard = useKeyboardOpen();
   const card = useRef<HTMLElement>(null);
   // Memory only, scoped to this keyed enquiry component. A call hand-off unmounts the forms;
   // account changes, withdrawal and leaving the enquiry destroy these unsaved drafts.
   const [drafts, setDrafts] = useState<{ visit?: VisitDraft; quote?: QuoteDraft }>({});
+  const [ownWrites, setOwnWrites] = useState(0);
   const firstName = item.homeownerName.trim().split(/\s+/)[0] || item.reference;
   const t = (th: string, english: string) => en ? english : th;
   const group = signalGroup(item);
@@ -92,6 +94,18 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
   function changeFlow(next: Flow) { setError(''); setFlow(next); }
   function clearDraft(kind: 'visit' | 'quote') { setDrafts(current => ({ ...current, [kind]: undefined })); }
   function cancelForm(kind: 'visit' | 'quote') { clearDraft(kind); changeFlow(null); }
+  // The server accepted this installer's own write at revision `from` and moved the enquiry to
+  // `from + 1`. Carry kept drafts forward so that write isn't mistaken for someone else's change.
+  // A draft pinned to any other revision is left alone and still meets the conflict check.
+  // Open forms pin their revision when they mount, so remount them: an untouched form then
+  // starts from the latest enquiry, and a kept draft returns with its rebased revision.
+  function afterOwnWrite(from: number) {
+    setDrafts(current => ({
+      visit: current.visit?.revision === from ? { ...current.visit, revision: from + 1 } : current.visit,
+      quote: current.quote?.revision === from ? { ...current.quote, revision: from + 1 } : current.quote,
+    }));
+    setOwnWrites(count => count + 1);
+  }
   async function save(body: InstallerPortalAction, label: string, after?: () => void) {
     if (disabled) return;
     setError('');
@@ -103,6 +117,8 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       return;
     }
     clearPendingCall(item.id); setManualCopy(''); setFlow(null); setFeedback('');
+    const written = (body.action === 'report-outcome' || body.action === 'log-activity') ? body.revision : undefined;
+    if (written !== undefined) afterOwnWrite(written);
     if (body.action === 'report-outcome') {
       if (body.siteVisitAt !== undefined) clearDraft('visit');
       if (body.quoteAmountThb !== undefined) clearDraft('quote');
@@ -110,7 +126,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
     // A fast or slow phone clock must not change the server's Undo window. Start before
     // the request so network and refresh time are deducted, rather than granting extra time.
     const until = started + (result.undoWindowMs ?? 0);
-    if (result.undoId && Number.isFinite(until) && until > performance.now()) setUndo({id:result.undoId, until, label});
+    if (result.undoId && Number.isFinite(until) && until > performance.now()) setUndo({id:result.undoId, until, label, revision: written === undefined ? undefined : written + 1});
     else { setUndo(null); setFeedback(label); }
     after?.();
   }
@@ -122,7 +138,11 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
     if (!undo || disabled) return;
     const result = await action({action:'undo-activity', deliveryId:item.id, undoId:undo.id});
     setUndo(null);
-    if (result.ok) { clearPendingCall(item.id); setFlow(null); setError(''); setFeedback(t('เลิกทำแล้ว', 'Change undone')); }
+    if (result.ok) {
+      // Undo is accepted only while it is the latest write, so it moved the enquiry on from there.
+      if (undo.revision !== undefined) afterOwnWrite(undo.revision);
+      clearPendingCall(item.id); setFlow(null); setError(''); setFeedback(t('เลิกทำแล้ว', 'Change undone'));
+    }
     else setError(result.message || t('เลิกทำไม่สำเร็จ ใช้ขั้นตอนด้านล่างเพื่อเปลี่ยนกลับ', 'Couldn’t undo. Use the stages below to change it back.'));
   }
   async function copy(value: string, label: string) {
@@ -160,7 +180,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       <button onClick={() => void copy(message, t('คัดลอกข้อความแล้ว','Text copied'))}><Copy/>{t('คัดลอกข้อความ','Copy text')}</button></div><div className="ns-links"><button onClick={() => changeFlow(null)}>{attempted ? t('ข้าม','Skip') : t('ยกเลิก','Cancel')}</button></div></>,
       t('ส่ง SMS ถึง' + khun(firstName),'Text ' + firstName), attempted ? t('ไม่มีผู้รับสาย ส่งข้อความสั้น ๆ ให้' + khun(firstName) + nameGap(firstName) + 'รู้ว่าใครโทรมา จะได้รับสายครั้งต่อไป','No answer. A short text tells ' + firstName + ' who’s calling, so they pick up next time.') : t('ส่งจากโทรศัพท์ของคุณเอง แก้ไขข้อความได้ก่อนส่ง','Sent from your own phone. Edit it before you send.'));
   } else if (step === 'visit' || step === 'contacted') {
-    content = active(<VisitForm en={en} disabled={disabled} revision={revision} saved={item.siteVisitAt} now={now} draft={drafts.visit} onDraft={visit => setDrafts(current => ({ ...current, visit }))} onCancel={() => cancelForm('visit')} onQuote={() => changeFlow('quote')} onClose={() => changeFlow('close')} onSave={(siteVisitAt, revision) => void save({action:'report-outcome',deliveryId:item.id,outcome:'site_visit',revision,siteVisitAt}, t('บันทึกนัดหมายแล้ว','Visit booked'))}/>,
+    content = active(<VisitForm key={ownWrites} en={en} disabled={disabled} revision={revision} saved={item.siteVisitAt} now={now} draft={drafts.visit} onDraft={visit => setDrafts(current => ({ ...current, visit }))} onCancel={() => cancelForm('visit')} onQuote={() => changeFlow('quote')} onClose={() => changeFlow('close')} onSave={(siteVisitAt, revision) => void save({action:'report-outcome',deliveryId:item.id,outcome:'site_visit',revision,siteVisitAt}, t('บันทึกนัดหมายแล้ว','Visit booked'))}/>,
       t('นัดสำรวจหน้างาน','Book a site visit'), t('เลือกวันและเวลาที่ตกลงกับ' + khun(firstName),'Pick the day and time you agreed with ' + firstName + '.'));
   } else if (step === 'site_visit') {
     const future = item.siteVisitAt && Date.parse(item.siteVisitAt) >= now;
@@ -169,7 +189,7 @@ export function NextStep({ item, en, disabled, action, companyName, recipientLim
       <button disabled={disabled} onClick={onTechnician}><Users/>{t('ส่งให้ช่าง','Send to a technician')}</button></div><div className="ns-links"><button onClick={() => changeFlow('visit')}>{item.siteVisitAt ? t('เปลี่ยนเวลานัด','Change visit time') : t('เพิ่มวันและเวลา','Add the day and time')}</button>{closeButton}</div></>,
       item.siteVisitAt ? t('นัดสำรวจ ' + localizedTime(item.siteVisitAt,en),'Visit on ' + localizedTime(item.siteVisitAt,en)) : t('นัดสำรวจแล้ว','Site visit booked'), future ? t('เพิ่มนัดหมายในปฏิทินและส่งรายละเอียดให้ทีมงาน','Add it to your calendar and send the details to your technician.') : t('หากสำรวจแล้ว บันทึกใบเสนอราคาเมื่อส่งให้ลูกค้า','Visit done? Record the quote when you send it.'));
   } else if (step === 'quote') {
-    content = active(<QuoteForm en={en} disabled={disabled} revision={revision} amount={item.quoteAmountThb} estimate={item.estimate?.installedCostThb} draft={drafts.quote} onDraft={quote => setDrafts(current => ({ ...current, quote }))} onCancel={() => cancelForm('quote')} onSave={(quoteAmountThb, revision) => void save({action:'report-outcome',deliveryId:item.id,outcome:'quoted',revision,quoteAmountThb}, t('บันทึกใบเสนอราคาแล้ว','Quote recorded'))}/>,
+    content = active(<QuoteForm key={ownWrites} en={en} disabled={disabled} revision={revision} amount={item.quoteAmountThb} estimate={item.estimate?.installedCostThb} draft={drafts.quote} onDraft={quote => setDrafts(current => ({ ...current, quote }))} onCancel={() => cancelForm('quote')} onSave={(quoteAmountThb, revision) => void save({action:'report-outcome',deliveryId:item.id,outcome:'quoted',revision,quoteAmountThb}, t('บันทึกใบเสนอราคาแล้ว','Quote recorded'))}/>,
       t('บันทึกใบเสนอราคา','Record the quote'), t('เพิ่มยอดเพื่อดูมูลค่างานที่อยู่ระหว่างติดตาม','Adding the amount shows what’s in your pipeline.'));
   } else if (step === 'quoted') {
     const amount = item.quoteAmountThb == null ? '' : '฿' + item.quoteAmountThb.toLocaleString(en ? 'en-GB' : 'th-TH');

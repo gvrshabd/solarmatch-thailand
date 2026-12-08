@@ -10,6 +10,11 @@ Android build, three unit tests, lint and five instrumentation tests passed. Liv
 
 No test servers or emulator remain running. Isolated local safety holds were restored and the fixed clock cleared. Public reports/screenshots contain synthetic data only; raw authentication-bearing traces stay private. Evidence and continuity changes are documentation-only after `3cb324b`.
 
+Claude's review of PR #3 (2026-12-08) found one regression, fixed on this branch in `components/installers/next-step.tsx`: a visit or quote form kept across the installer's own call log or Undo failed on Save with "This enquiry changed". Smaller findings, not fixed and left for the owner or the next pass:
+- The visit "Another date" picker has no minimum or maximum, and the server accepts any date.
+- Some new Thai SMS wording reads curt ("โทรไม่ติด", "คำขอโซลาร์"; "คำขอติดโซลาร์" is clearer). It still needs a native reviewer.
+- When the owner who linked LINE deletes their account while another owner remains, the company's LINE link stays connected. This predates PR #3.
+
 ## Original 11 leads: disposition
 
 | Lead | Status and evidence |
@@ -38,4 +43,4 @@ Owner decisions remain release/reviewer origin, retention/deletion/refunds, bill
 
 No merge, deploy, remote migrations, production config, Workers Builds repair or store submission. No live providers, real homeowner data, credentials or local paths in tracked files. Preserve HTTP-only same-origin sessions, company/consent isolation, withdrawal redaction, three-company cap, notes/workflow revisions, credit/claim rules and server-owned pricing. No customer-record offline cache. Store builds cannot sell credits. Never edit existing migrations or weaken/skip tests to get a pass.
 
-Last updated: 2026-12-02 (ICT)
+Last updated: 2026-12-08 (ICT)
