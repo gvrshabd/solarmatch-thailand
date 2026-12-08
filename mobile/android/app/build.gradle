@@ -24,6 +24,7 @@ android {
         targetSdk 36
         versionCode 1
         versionName '0.1.0'
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
     }
     buildFeatures { buildConfig true }
     buildTypes {
@@ -43,4 +44,7 @@ tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
 }
 dependencies {
     testImplementation 'junit:junit:4.13.2'
+    // Use the platform runner only in the test APK; the shipped shell has no test libraries.
+    androidTestCompileOnly files("${android.sdkDirectory}/platforms/android-36/optional/android.test.runner.jar",
+            "${android.sdkDirectory}/platforms/android-36/optional/android.test.base.jar")
 }

@@ -6,12 +6,14 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.CalendarContract;
 import android.view.Gravity;
 import android.view.View;
@@ -40,6 +42,11 @@ public final class InstallerActivity extends Activity {
     private FrameLayout root;
     private ScrollView errorView;
     private boolean english;
+    private enum Failure { CONNECTION, HTTP, RENDERER }
+    private Failure failure = Failure.CONNECTION;
+    private int httpStatus;
+    private long lastRendererFailure = -1;
+    private boolean keyboardOpen;
     /** The last installer page shown, so a restarted renderer reopens the same enquiry. */
     private String lastPortalUrl;
     /** android.window.OnBackInvokedCallback on Android 13+; typed as Object so older versions never load it. */
@@ -66,6 +73,8 @@ public final class InstallerActivity extends Activity {
                 android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.systemBars() |
                         WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+                keyboardOpen = insets.isVisible(WindowInsets.Type.ime());
+                publishKeyboard();
                 return WindowInsets.CONSUMED;
             });
         }
@@ -98,9 +107,45 @@ public final class InstallerActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        // Android can leave document.visibilityState visible while another app covers this WebView.
+        // Give dirty notes a chance to flush before the activity is suspended.
+        publishEvent("installer-background");
         super.onPause();
         // Persist the secure session cookie before the system can stop the process.
         CookieManager.getInstance().flush();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        publishEvent("installer-foreground");
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        // Keep the live WebView and its unsubmitted visit/quote/text in memory. These drafts
+        // must not be written to disk simply to survive a theme, font or window-size change.
+        if (web != null) {
+            web.getSettings().setTextZoom(Math.round(configuration.fontScale * 100));
+            web.requestLayout();
+            publishEvent("installer-text-size-change");
+        }
+        if (root != null) root.requestApplyInsets();
+        if (errorView != null) showError(failure, httpStatus);
+    }
+
+    private void publishEvent(String event) {
+        if (web == null || links == null) return;
+        URI page = parse(web.getUrl());
+        if (page == null || !links.isPortal(page)) return;
+        web.evaluateJavascript("window.dispatchEvent(new Event('" + event + "'));", null);
+    }
+
+    private void publishKeyboard() {
+        if (Build.VERSION.SDK_INT < 30 || web == null) return;
+        URI page = parse(web.getUrl());
+        if (page == null || !links.isPortal(page)) return;
+        web.evaluateJavascript("if(document.documentElement){document.documentElement.dataset.nativeKeyboard='" + (keyboardOpen ? "open" : "closed") +
+                "';window.dispatchEvent(new CustomEvent('installer-keyboard-change',{detail:{open:" + keyboardOpen + "}}));}", null);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -179,6 +224,9 @@ public final class InstallerActivity extends Activity {
                 }
                 updateBack();
             }
+            @Override public void onPageFinished(WebView view, String url) {
+                publishKeyboard();
+            }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // Under memory pressure the system may stop the page while another app is in front.
                 // Replace the WebView and reopen the last installer page rather than closing the app.
@@ -188,6 +236,13 @@ public final class InstallerActivity extends Activity {
                 web = new WebView(InstallerActivity.this);
                 root.addView(web, 0);
                 configureWebView();
+                long now = SystemClock.elapsedRealtime();
+                boolean repeated = lastRendererFailure >= 0 && now - lastRendererFailure < 10000;
+                lastRendererFailure = now;
+                if (repeated) {
+                    showError(Failure.RENDERER, 0);
+                    return true;
+                }
                 URI saved = parse(lastPortalUrl);
                 if (saved != null && links.isPortal(saved)) web.loadUrl(lastPortalUrl);
                 else openInstaller();
@@ -195,10 +250,10 @@ public final class InstallerActivity extends Activity {
                 return true;
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) showError();
+                if (request.isForMainFrame()) showError(Failure.CONNECTION, 0);
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (request.isForMainFrame() && response.getStatusCode() >= 400) showError();
+                if (request.isForMainFrame() && response.getStatusCode() >= 400) showError(Failure.HTTP, response.getStatusCode());
             }
         });
     }
@@ -232,7 +287,9 @@ public final class InstallerActivity extends Activity {
         updateBack();
     }
 
-    private void showError() {
+    private void showError(Failure reason, int status) {
+        failure = reason;
+        httpStatus = status;
         if (errorView != null) root.removeView(errorView);
         web.setVisibility(View.GONE);
         errorView = new ScrollView(this);
@@ -249,7 +306,12 @@ public final class InstallerActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         panel.addView(title);
         TextView note = new TextView(this);
-        note.setText(label("ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง", "Check your connection, then try again."));
+        // New Thai is a draft and needs native review.
+        note.setText(reason == Failure.HTTP
+                ? label("เซิร์ฟเวอร์เปิดหน้านี้ไม่ได้ ลองอีกครั้งในภายหลัง", "The server couldn’t open this page. Try again later.") + " (HTTP " + status + ")"
+                : reason == Failure.RENDERER
+                ? label("หน้าแอปหยุดทำงานหลายครั้ง แตะลองอีกครั้งเมื่อพร้อม", "The app page stopped repeatedly. Tap Try again when you’re ready.")
+                : label("ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง", "Check your connection, then try again."));
         note.setTextSize(18);
         note.setPadding(0, dp(12), 0, dp(24));
         panel.addView(note);
@@ -264,7 +326,7 @@ public final class InstallerActivity extends Activity {
         pill.setColor(Color.rgb(20, 45, 38));
         pill.setCornerRadius(dp(26));
         retry.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), pill, null));
-        retry.setOnClickListener(v -> openInstaller());
+        retry.setOnClickListener(v -> { lastRendererFailure = -1; openInstaller(); });
         panel.addView(retry);
         Button language = new Button(this, null, android.R.attr.borderlessButtonStyle);
         language.setTextSize(16);
@@ -272,7 +334,7 @@ public final class InstallerActivity extends Activity {
         language.setText(label("English", "ภาษาไทย"));
         language.setAllCaps(false);
         language.setMinHeight(dp(48));
-        language.setOnClickListener(v -> { rememberLanguage(!english); showError(); });
+        language.setOnClickListener(v -> { rememberLanguage(!english); showError(failure, httpStatus); });
         panel.addView(language);
         errorView.addView(panel);
         root.addView(errorView);

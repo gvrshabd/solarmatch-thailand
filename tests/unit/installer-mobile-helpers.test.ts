@@ -29,6 +29,16 @@ describe('installer visit and contact handoffs', () => {
     expect(textTemplate('Name','Company',false,true)).toContain('will call you shortly');
     expect(textTemplate('Name','Company',true,true)).toContain('tried to call you');
   });
+  it('keeps the default missed-call texts within two Thai SMS parts and one English part', () => {
+    // Fictional typical names. Long edited messages and non-Latin company names can use more parts.
+    const thai = textTemplate('อรุณ', 'Synthetic Preview Solar', true, false);
+    const english = textTemplate('Arun', 'Synthetic Preview Solar', true, true);
+    expect(thai.length).toBeLessThanOrEqual(134);
+    expect(english).toMatch(/^[\x20-\x7e]*$/);
+    expect(english.length).toBeLessThanOrEqual(160);
+    expect(thai).toContain('SolarMatch');
+    expect(english).toContain('SolarMatch');
+  });
   it('joins คุณ to Thai names and spaces it before other scripts', () => {
     expect(khun('กัญญา')).toBe('คุณกัญญา');
     expect(khun('Arun')).toBe('คุณ Arun');
@@ -60,12 +70,33 @@ describe('installer visit and contact handoffs', () => {
 
 describe('the pending call survives the app being closed by the phone', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
+  it('keeps the first unanswered call when another enquiry is called', () => {
+    const local = memoryStorage();
+    vi.stubGlobal('window', { localStorage: local });
+    savePendingCall('delivery-1', 1000);
+    savePendingCall('delivery-2', 2000);
+    expect(pendingCall('delivery-1', 3000)).toEqual({ remaining: 30 * 60000 - 2000 });
+    expect(pendingCall('delivery-2', 3000)).toEqual({ remaining: 30 * 60000 - 1000 });
+    clearPendingCall('delivery-2');
+    expect(pendingCall('delivery-2', 3000)).toBeNull();
+    expect(pendingCall('delivery-1', 3000)).toEqual({ remaining: 30 * 60000 - 2000 });
+    clearPendingCall();
+    expect(local.getItem(callKey)).toBeNull();
+  });
+  it('keeps a call from the previous app version and expires each call separately', () => {
+    const local = memoryStorage();
+    vi.stubGlobal('window', { localStorage: local });
+    local.setItem(callKey, JSON.stringify({ deliveryId: 'delivery-1', startedAt: 1000 }));
+    savePendingCall('delivery-2', 2000);
+    expect(pendingCall('delivery-1', 30 * 60000 + 1500)).toBe('expired');
+    expect(pendingCall('delivery-2', 30 * 60000 + 1500)).toEqual({ remaining: 500 });
+  });
   it('keeps only the opaque delivery and start time, in local storage, for thirty minutes', () => {
     const local = memoryStorage(), session = memoryStorage();
     vi.stubGlobal('window', { localStorage: local, sessionStorage: session });
     const start = Date.parse('2026-11-24T03:00:00Z');
     savePendingCall('delivery-1', start);
-    expect(JSON.parse(local.getItem(callKey)!)).toEqual({ deliveryId: 'delivery-1', startedAt: start });
+    expect(JSON.parse(local.getItem(callKey)!)).toEqual([{ deliveryId: 'delivery-1', startedAt: start }]);
     expect(session.getItem(callKey)).toBeNull();
     expect(pendingCall('delivery-1', start + 29 * 60000)).toEqual({ remaining: 60000 });
     expect(pendingCall('delivery-2', start + 60000)).toBeNull();

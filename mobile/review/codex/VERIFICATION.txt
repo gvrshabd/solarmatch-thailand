@@ -1,0 +1,139 @@
+SolarMatch Installers independent review — 2 December 2026
+
+What was wrong and is fixed
+
+The review reproduced customer-data access after final-owner deletion, non-atomic deletion, hidden enquiries beyond the first 100, and lost work during phone/app interruptions. Changes preserve the existing visual design, server authority, company isolation, consent redaction, three-company cap, financial rules and notes conflict protection. New Thai wording remains a draft for native review.
+
+Reviewed scope: the complete installer change 34a3fd9..e819822 and latest base 08fc544. Work began from a clean checkout on codex/installer-review. No production configuration, existing migrations, live providers, remote migrations, deployment, merge or store submission was performed. The production Workers Builds integration was left alone.
+
+Pull request: https://github.com/gvrshabd/solarmatch-thailand/pull/3 (draft)
+Review base: feat/installer-mobile-app
+Final application source: 3cb324b (later commits contain evidence and continuity documentation).
+Evidence screenshots: screenshots/index.html
+
+The 11 original leads
+
+1. CONFIRMED AND FIXED — Account deletion race (P1).
+   A real SQLite fixture synchronized the final two owners' deletions. Both originally decided that company review was unnecessary. Owner counting, intake pause, operator-review flag and deletion now occur in one atomic batch; exactly the final owner triggers review.
+
+2. CONFIRMED AND FIXED — Partial deletion and owner/staff handling (P1).
+   Injecting a late database failure originally disconnected LINE while leaving the account alive. The transaction now rolls back all changes. When the last owner leaves staff behind, intake pauses and staff links are revoked; staff are not promoted. Retention/refunds/ownership transfer remain owner decisions.
+
+3. CONFIRMED AND FIXED — Phone clock breaks Undo (P2).
+   A phone clock 60 seconds fast removed Undo immediately. The client now measures the server-provided six-second window with a monotonic clock, including request/refresh latency. Browser regressions cover both clock directions and a delayed acknowledgement. SQLite still rejects Undo at 6,001 ms.
+
+4. CONFIRMED AND FIXED — Second call overwrites the first (P1).
+   The helper regression lost delivery 1 after recording delivery 2. Separate opaque IDs/timestamps now survive, with selective clearing and legacy-format compatibility. No contact details or workflow drafts are stored offline.
+
+5. CONFIRMED AND FIXED — Server error mislabeled as lost connection (P2, Android).
+   The same instrumentation test failed on the baseline APK and passed on the fixed APK: an HTTP 503 now identifies a server problem/status. Actual transport errors retain connection advice. This uses injected WebView callbacks, not a failing remote service. iOS remains unverified and unchanged.
+
+6. CONFIRMED AND FIXED — Unlimited renderer reload (P2, Android).
+   Two injected renderer-termination callbacks reproduced endless automatic recovery on the baseline shell. The fixed shell stops within a ten-second monotonic backoff window and offers explicit Retry. It was tested in an emulator, not with an OS-induced renderer crash.
+
+7. CONFIRMED AND FIXED FOR ANDROID API 30+ — Keyboard heuristic ambiguity (P2).
+   Native IME insets now publish explicit open/closed state. The baseline failed all state assertions; the fixed emulator shell passes. Browser tests cover an initially open keyboard and a resized window with no IME. Browser/iOS/older-Android fallback heuristics and a physical hardware keyboard remain unverified; this is not universal keyboard proof.
+
+8. CONFIRMED AND FIXED IN BROWSER AND ANDROID; IOS UNVERIFIED — Large-text flag (P2).
+   A computed root-font change after mount left the flag stale before the fix. It now follows style/class changes and visibility/resize events. Android textZoom also changed computed font size without DOM/resize events; an explicit native text-size signal updates the flag. Both languages are captured at 390 CSS pixels and 200% root text. This does not prove iOS Dynamic Type; the iOS source still caps pageZoom at 160% and needs Mac reproduction.
+
+9. CONFIRMED AND FIXED — Android appearance change discards drafts (P1).
+   Changing actual Android night mode destroyed the baseline Activity and its synthetic quote/text. The fixed Activity retains the live WebView and draft values. Other configuration handling was added consistently; report actual split-window/density evidence separately rather than assuming coverage.
+
+10. CONFIRMED AND FIXED — Long default SMS (P2).
+    Synthetic default: Thai 143 UTF-16 units became 99 (three concatenated SMS parts to two); English 169 GSM characters became 126 (two parts to one). Company identity and callback context remain. Long names/edits/non-GSM characters may add parts. No carrier billing claim; no SMS sent. Thai needs native approval.
+
+11. REJECTED FOR EXERCISED LOCAL BACKUP; PHONE TRANSFER UNVERIFIED.
+    Android local Backup Manager returned “Backup is not allowed” for the app. No cloud transport was used; settings were restored. No session leak was reproduced. Device-to-device transfer was not exercised, so its exclusions remain configuration evidence only.
+
+Additional problems found
+
+P1 fixed:
+- Existing seven-day staff links survived last-owner deletion. Further interleavings could mint a new link after revocation or return an already-authorized stale personal projection after deletion. Three additional SQLite regressions failed before the transaction-time guard and final authorized re-read.
+- The latest-100 cap silently omitted older waiting enquiries. A 102-record SQLite fixture reproduced it without weakening allocation/credit triggers. Bounded keyset pages, status filtering, company-wide counts and private body-based search now reach them.
+- Returning to the app retained withdrawn contact information or missed newly delivered enquiries until reload. Foreground/reconnect/visible-minute refreshes now revalidate. Failed refreshes preserve in-memory work and show an error.
+- Returning from another app replaced an edited SMS with a call question; using Call discarded quote/visit inputs. Memory-only drafts now survive those interruptions. Visit/quote drafts clear on their own explicit Cancel or Save, enquiry/account change or withdrawal; recording a call preserves them. Process termination still discards unsaved form drafts.
+- A different user in the same company inherited the previous user's typed account-deletion password after background refresh. A failing browser regression exposes the retained value without any account write; the account form now remounts when the authenticated user changes.
+- A different user in the same company inherited a disposed notes editor after background refresh. Keying the detail by user, company and enquiry remounts it and clears prior workflow drafts. Same-user dirty notes keep their original revision during refresh.
+- Foreground/reconnect events arriving during another refresh were dropped. A held-response regression proves the stale snapshot hid a later enquiry; one queued revalidation now follows the in-flight read, with identity/request guards and a 401 companion test preventing a signed-out session from restarting.
+- A reconnect could arrive after the workspace became visible but before its passive event listener attached (108 ms measured). The listener now attaches in the layout phase; a deterministic first-commit regression and both normal event paths pass.
+- A delayed heading-focus callback stole focus from date/search inputs. Four of ten instrumented WebKit date attempts reset; each coincided with that late focus. Focus now preserves active editors and cancels obsolete scheduled work; deterministic regressions preserve idle heading announcements. The full original suite then caught a same-tab heading-focus regression introduced during this review; explicit navigation now requests the same cancellable, guarded focus effect, including when the view does not change.
+- A delayed background GET restored customer data after a write returned 401. Clearing the account now invalidates all older reads. A stale failed page request also reset a newer private search; only its current owner may change paging state.
+- A quote/visit draft begun at workflow revision 0 submitted revision 1 after refresh, bypassing conflict protection. Drafts now retain their starting revision across calls and refreshes; conflicts preserve the draft, and Cancel/reopen explicitly uses the latest record.
+- Actual Android app switching left document.visibilityState visible and dirty notes unsaved. Explicit native lifecycle signals now connect pause to note flush and resume to revalidation; final emulator proof is recorded below.
+
+P2 fixed:
+- Creating a company cleared its own success confirmation during the refreshed identity change: the trace showed it cleared during refresh, well before its five-second expiry. Both engines reproduced it in the unchanged real signup workflow. The fix restores only the acknowledged company creation for the same authenticated user; different-user and different-company controls retain privacy cleanup. The five-second message duration is unchanged.
+- Visits were limited to the five quick-choice days. An accessible required date input now permits later dates; WebKit input/change handling is covered.
+- Failed private search had no retry for unchanged text. The retry retains the query.
+- Claim links disappeared when their enquiries were outside the current page. An optional nonpersonal reference from the existing company-scoped join restores links, including redacted withdrawn financial enquiries. This was a regression introduced and caught during this review.
+- At 320 px and 200% text, navigation extended beyond the viewport. At 390 px native 200% text, Thai/English province labels exceeded their buttons even though the document had no sideways scroll. Wrapping and minimum-size fixes preserve the enlarged font sizes. The 390 px navigation was crowded, but overlap was not geometrically confirmed. A further native 68px English Company heading expanded the 320px layout viewport to 381px and displaced the account menu; title wrapping now keeps both within the intended viewport. Tests compare against the intended width, not an already-expanded innerWidth.
+- At 390px and 200% root text, the visit form expanded beyond its card and its fixed-height time control had only 9.6px for 32px text, hiding the value. Bounded grid tracks and content-sized controls keep date/time readable; bilingual tests also submit the chosen visit and quote values.
+- At 200% text the password reveal control left only 6px of typing area. The large-text layout places the reveal button below the full-width field, preserving the default-size design.
+- The public deletion page used fixed pixel text sizes, ignoring the 200% root text setting in both languages. Equivalent rem sizes preserve the default design and allow enlargement; tests also require the final retention paragraph to remain reachable.
+- Store documentation overstated billing-policy eligibility from merely hiding purchases. The revised wording leaves classification to the owner and store review.
+
+Verification
+
+Static and unit: pnpm lint: zero errors, 15 existing warnings; pnpm typecheck: passed. pnpm test --maxWorkers=1: 776/776 passed across 97 files, no skipped tests (final full run 140.92 seconds). The deletion-copy check also passed 4/4 after its CSS import.
+Compiled browser: every installer spec, 400 unique cases in 27 files, compiled local preview on ports 3000 and 3002. Final unique coverage: Chromium 200 passed; WebKit 199 passed and one existing service-worker offline-emulation skip (Chromium's real service-worker case passed). Both disabled Pulse tests per engine ran. Inventory/result IDs match exactly, with no missing or duplicate cases.
+
+The first complete current-source batches produced 398 passed, one failed and one existing skip. The single failure was WebKit's Pulse animation test in the two-worker batch: its 30-second global deadline ended 2.89 seconds after the last tap, before the intentional 3.5-second interaction pause could expire. Earlier movement/pause/resize/resume assertions passed. Long actionability stability waits consumed the budget; contention is an inference, not measured CPU evidence. The whole Pulse file then passed 38/38 unchanged with the repository's normal one-worker setting. No assertion, timeout or test was weakened or skipped. Final coverage combines the other 362 unique cases with those 38 Pulse results; it is not a claim of one uninterrupted all-green run. See verification-results.json for both the initial failure and final results. Four shared-database/capture specs ran with one worker; the remaining isolated/read-only specs used two workers.
+Android build: JDK 17 / SDK 36; gradlew.bat assembleDebug testDebugUnitTest lintDebug passed. Three unit tests, no failures/skips, lint found no issues. Five instrumentation tests passed in 20.905 seconds; all have failing-before evidence.
+Android emulator: Android 16 / sm36. Calls and process-restart return, unsent Thai SMS, actual background note save, Back, notes/quote IME visibility, transport-loss retry and account deletion passed. Calendar handoff was partial; its signed-in editor was not verified. Spoken TalkBack was not run. Local backup was denied as configured. Full per-item results are in native-review.txt. Final large-text layout recheck: Thai and English Company at 390dp and English Company at 320dp passed with actual system text at 200%; fonts remained enlarged and labels, heading, account control and navigation stayed contained. This is not a full 320dp native matrix.
+Final native form follow-up on source 3cb324b: ONE PASSED, THREE NOT RUN. Thai visit date/time were visually verified at actual 200% system text and 390dp, with 32px fonts and complete glyphs inside the fields. The next English navigation exceeded the unchanged 8-second load timeout. One unchanged retry timed out at its initial inbox navigation; English visit and both password checks were never reached. Cause was not established and failure-time DOM was not retained. No timeout was increased, no form submitted and no further retry attempted. Emulator settings were restored and it was stopped. Login restoration was verified after attempt 1 only; attempt 2 did not reach sign-out or credential entry. See the native report and gallery-linked verification-summary.json.
+Real devices: not run. No physical Android/iPhone available.
+iOS: not compiled or run. Windows has no Xcode. No iOS pass is inferred from WebKit tests.
+
+Browser evidence uses synthetic intercepted API fixtures except the explicitly opted-in local-database journeys and the disabled-mode server on port 3002. SQLite-backed tests exercise real transaction/query behavior through a D1 fixture; they are not remote Cloudflare D1 results. Native HTTP/renderer/inset tests inject callbacks into the real Android shell; appearance recreation uses an actual Android configuration change. Live emulator checklist results are listed separately.
+
+Before/after screenshots
+
+The delivered local gallery compares 22 states in Thai and English at 390 CSS-pixel width, at 100% and 200% computed root font size. Baseline images were captured before the visual fixes; final images use compiled reviewed builds. The final 100% set uses 3cb324b; the 200% set follows the last layout changes and predates only the company-confirmation message fix, which leaves its layout source unchanged. The repository gallery contains representative visit/deletion frames, full visit forms and native Company comparisons. Device pixel ratios make the PNG dimensions larger than 390 physical pixels. Screens contain fictional fixture data. Root-font simulation does not uniformly double fixed-pixel text elsewhere in the workspace; actual Android font_scale=2 pairs and measured-font regressions are separate. The original public deletion page did not enlarge under the 200% root setting; identical before frames expose that defect, rather than prove enlarged text. The viewport-only 200% visit frames show the top of the card; supplemental full-form/public-page captures show the controls and instructions below the fold. Picker functionality is proven by the date-entry tests, including 20 unchanged original WebKit date repetitions (10 per language). Native font zoom and browser root-font changes differ for fixed-pixel styles; the native province regression separately uses measured 29px labels. These screenshots are browser evidence, not native iOS Dynamic Type evidence.
+
+What Claude's prior report did not establish
+
+- “No reproduced bugs” was disproved by the regressions above.
+- The earlier browser totals included failures, omitted a second Pulse server and were not a final green run. The WebKit project used a whitelist that excluded some installer specs; it now matches every installer spec.
+- The exact historical 754-test run was not independently completed on the untouched baseline; interrupted runs are not passes. The current full-suite result is reported separately.
+- Earlier Android checklist assertions are historical, not proof of this build. The note-save-on-app-switch pass was specifically contradicted and fixed. The broad largest-text pass was also contradicted by actual Android province/header clipping and browser form clipping. The new checklist says exactly what was repeated.
+- iOS was never compiled, backup/transfer had not been exercised, TalkBack speech was unchecked and the signed-in calendar editor was unavailable. These limitations were valid and are not silently upgraded to passes.
+- Hidden purchase controls do not establish App Store/Google Play billing eligibility or guarantee acceptance.
+
+Remaining launch blockers, in order
+
+1. ENGINEERING/HARDWARE: complete the interrupted Android English visit and bilingual password checks at actual 200% text; build iOS with Xcode 26/iOS 26 SDK, reproduce and resolve saved-English restart, 160% text cap and server-error wording; complete real Android/iPhone bad-signal, hardware-keyboard, split-screen, TalkBack/VoiceOver and signed-in calendar checks. Test physical phone transfer. No real-device readiness claim.
+2. OWNER: choose HTTPS release origin and an accessible synthetic reviewer environment; release currently cannot be signed off as reviewable. Do not enable the production integration as a shortcut.
+3. OWNER: approve retention/deletion timelines, company-review procedure and unused-credit refund process. No legal or financial policy was invented here.
+4. OWNER: resolve store billing classification and approve signing identities/keys. Store builds continue to show credits without selling them.
+5. OWNER: approve native Thai wording, privacy policy/data-safety disclosures, listing/support details and screenshots; determine whether the Play account needs its closed-test period.
+6. RECOMMENDATION — ENGINEERING + OWNER: decide native push delivery/APNs/FCM for timely new enquiries while the app is closed. Foreground refresh does not notify a closed app. Native utility and reviewer access still need store assessment; push is not a guarantee of acceptance.
+
+Local cleanup: both preview servers stopped; isolated test database verified with collection off, delivery paused, payments off, notifications off and fixed clock cleared. No remote database was accessed for cleanup.
+
+Official references
+
+Apple App Review Guidelines (billing 3.1.3(f), utility 4.2, deletion 5.1.1(v)):
+https://developer.apple.com/app-store/review/guidelines/
+Google Play account deletion:
+https://support.google.com/googleplay/android-developer/answer/13327111
+Google Play target API requirements:
+https://support.google.com/googleplay/android-developer/answer/11926878
+Apple SDK requirements:
+https://developer.apple.com/support/upcoming-requirements/
+SMS encoding limits:
+https://www.twilio.com/docs/glossary/what-sms-character-limit
+
+Regression evidence map (repository-relative paths)
+- Leads 1–2 and additional staff-access races: tests/unit/installer-account-deletion.test.ts (real SQLite batches, synchronized interleavings and rollback fault).
+- Lead 3: tests/e2e/installer-mobile-app.spec.ts (two clock offsets and delayed acknowledgement); tests/unit/installer-workflow-timing.test.ts (server expiry).
+- Leads 4 and 10: tests/unit/installer-mobile-helpers.test.ts; interrupted call/text/quote/visit regressions in tests/e2e/installer-mobile-app.spec.ts; native composer checklist separately.
+- Leads 5–7 and 9: mobile/android/app/src/androidTest/java/th/solarmatch/installers/InstallerActivityTest.java; lead 7 web consumer in tests/e2e/installer-review.spec.ts.
+- Lead 8: tests/e2e/installer-review.spec.ts, installer-native-lifecycle.spec.ts, installer-native-text-header.spec.ts and installer-large-text-navigation.spec.ts; measured actual-system-font screenshots in the native report.
+- Lead 11: native-review.txt local Backup Manager result. Physical transfer is explicitly not tested.
+- Hidden enquiries: tests/unit/installer-inbox-pagination.test.ts, installer-inbox-route.test.ts and tests/e2e/installer-inbox-pagination.spec.ts.
+- Account/session/refresh isolation: tests/e2e/installer-session-refresh.spec.ts, installer-refresh-races.spec.ts, installer-refresh-subscription.spec.ts and installer-refresh-overlap.spec.ts.
+- Preserved workflow revisions and input focus: tests/e2e/installer-workflow-conflicts.spec.ts and installer-heading-focus.spec.ts.
+- Accessible large text: tests/e2e/installer-large-text-forms.spec.ts, installer-entry-large-text.spec.ts and installer-deletion-text.spec.ts.
+- Company confirmation: tests/e2e/installer-company-confirmation.spec.ts, with the original real installer-workflow.spec.ts unchanged.
+- Raw failing-before traces/logs stay local because browser traces may contain generated test authentication values. The public package includes regression source, red/green descriptions, measured bounds and selected synthetic screenshots instead.

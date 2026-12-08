@@ -22,20 +22,26 @@ export function useKeyboardOpen() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const view = window.visualViewport;
-    if (!view) return;
     // Pinch zoom also shrinks the visual viewport, so compare at scale 1.
-    const height = () => view.height * view.scale;
+    const height = () => view ? view.height * view.scale : window.innerHeight;
     let width = window.innerWidth, tallest = height();
     const update = () => {
+      // The Android shell knows the actual IME inset, including when the page
+      // mounts with it open. A resized split window is not a keyboard.
+      const native = document.documentElement.dataset.nativeKeyboard;
+      if (native === 'open' || native === 'closed') { setOpen(native === 'open'); return; }
       if (window.innerWidth !== width) { width = window.innerWidth; tallest = 0; }
       tallest = Math.max(tallest, height());
       setOpen(keyboardOpen(editing(), tallest, height()));
     };
-    view.addEventListener('resize', update);
+    update();
+    view?.addEventListener('resize', update);
+    window.addEventListener('installer-keyboard-change', update);
     document.addEventListener('focusin', update);
     document.addEventListener('focusout', update);
     return () => {
-      view.removeEventListener('resize', update);
+      view?.removeEventListener('resize', update);
+      window.removeEventListener('installer-keyboard-change', update);
       document.removeEventListener('focusin', update);
       document.removeEventListener('focusout', update);
     };

@@ -9,18 +9,26 @@ import { mockSignalPortal, signalId, signalReady } from './signal-fixtures';
  * test-results/app-screens/after, and run the mobile-chromium project against a local preview.
  */
 const out = process.env.INSTALLER_APP_SCREENS;
+const textScale = process.env.INSTALLER_APP_TEXT_SCALE === '200' ? 200 : 100;
 const app = '/installers/app';
 test.skip(!out, 'Set INSTALLER_APP_SCREENS to capture installer app review screens.');
 test.use({ serviceWorkers: 'block', trace: 'off', viewport: { width: 390, height: 844 } });
+test.beforeEach(async ({ page }) => {
+  if (textScale === 200) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    document.documentElement.style.fontSize = '32px';
+  }));
+});
 
 type Shot = { name: string; overflowX: boolean };
 const summary: Shot[] = [];
 test.afterAll(() => { if (out) writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2)); });
 
 async function capture(page: Page, lang: string, name: string) {
-  await signalReady(page).catch(() => undefined);
+  await signalReady(page);
+  await expect(page.getByRole('heading', { name: /^(Loading your workspace|กำลังโหลดพื้นที่ทำงาน)$/ })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   const overflowX = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(overflowX, `${lang}/${name} must fit the 390 CSS-pixel viewport`).toBe(false);
   const dir = join(out!, lang);
   mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: join(dir, name + '.png'), animations: 'disabled', caret: 'hide' });
@@ -117,6 +125,9 @@ for (const lang of ['th', 'en'] as const) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
       serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36 SolarMatchInstallers/Android' });
     const page = await context.newPage();
+    if (textScale === 200) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.fontSize = '32px';
+    }));
     await mockSignalPortal(page, 'approved', lang);
     await page.goto(`${app}?view=credits&lang=${lang}`);
     await expect(page.getByText(t('ไม่สามารถซื้อเครดิตในแอปนี้ได้', 'Credits can’t be bought in this app.'), { exact: false })).toBeVisible();

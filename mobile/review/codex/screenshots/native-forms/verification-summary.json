@@ -1,0 +1,140 @@
+{
+  "applicationSource": "3cb324b",
+  "environment": "Android 16 emulator, actual system font_scale=2, physical CSS viewport 390dp",
+  "cases": [
+    {
+      "check": "visit",
+      "lang": "th",
+      "status": "passed",
+      "attempt": 1
+    },
+    {
+      "check": "visit",
+      "lang": "en",
+      "status": "not run",
+      "reason": "Attempt 1 navigation timed out before the check; attempt 2 timed out at initial inbox navigation."
+    },
+    {
+      "check": "password",
+      "lang": "th",
+      "status": "not run",
+      "reason": "Neither attempt reached the password checks."
+    },
+    {
+      "check": "password",
+      "lang": "en",
+      "status": "not run",
+      "reason": "Neither attempt reached the password checks."
+    }
+  ],
+  "verifiedThaiVisit": {
+    "check": "visit",
+    "lang": "th",
+    "systemFontScale": 2,
+    "selectedDate": "2026-12-15",
+    "selectedTime": "14:30",
+    "saved": false,
+    "ink": [
+      {
+        "pixelCount": 13344,
+        "pixelScale": 3.00739385987456,
+        "inkBoundsCss": {
+          "left": 19.285801162877686,
+          "right": 185.54270773940945,
+          "top": 21.945911668102195,
+          "bottom": 45.88690621512277
+        },
+        "paintedInkHeightCss": 23.940994547020576,
+        "canvasInkHeightCss": 23,
+        "fieldHeightCss": 66.86458587646484,
+        "visualReviewPending": false
+      },
+      {
+        "pixelCount": 5881,
+        "pixelScale": 3.00739385987456,
+        "inkBoundsCss": {
+          "left": 19.285801162877686,
+          "right": 97.75906106700069,
+          "top": 21.945911668102195,
+          "bottom": 45.88690621512277
+        },
+        "paintedInkHeightCss": 23.940994547020576,
+        "canvasInkHeightCss": 23,
+        "fieldHeightCss": 66.86458587646484,
+        "visualReviewPending": false
+      }
+    ],
+    "screenWidth": 390,
+    "clientWidth": 390,
+    "innerWidth": 390,
+    "scrollWidth": 390,
+    "rootFont": 32,
+    "form": {
+      "left": 34.395835876464844,
+      "right": 355.6041793823242,
+      "top": -279.43231201171875,
+      "bottom": 478.17706298828125
+    },
+    "fields": [
+      {
+        "type": "date",
+        "font": 32,
+        "color": "rgb(255, 255, 255)",
+        "paddingLeft": 12,
+        "borderTop": 1,
+        "borderBottom": 1,
+        "left": 34.395835876464844,
+        "right": 355.6041793823242,
+        "top": 122.16146087646484,
+        "bottom": 189.0260467529297,
+        "contentWidth": 295.2083435058594,
+        "contentHeight": 45.66458587646484,
+        "sampleWidth": 170.94435119628906,
+        "canvasInkHeight": 23
+      },
+      {
+        "type": "select-one",
+        "font": 32,
+        "color": "rgb(255, 255, 255)",
+        "paddingLeft": 12,
+        "borderTop": 1,
+        "borderBottom": 1,
+        "left": 34.395835876464844,
+        "right": 355.6041793823242,
+        "top": 260.21875,
+        "bottom": 327.08333587646484,
+        "contentWidth": 295.2083435058594,
+        "contentHeight": 45.66458587646484,
+        "sampleWidth": 83.13616943359375,
+        "canvasInkHeight": 23
+      }
+    ],
+    "visualReview": {
+      "status": "passed",
+      "observation": "Actual WebView field screenshots visually inspected: the complete date 12/15/2026 and time 14:30 are readable, with no clipped characters."
+    }
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "result": "incomplete",
+      "observedFailure": "English enquiry navigation exceeded unchanged 8000ms page.goto load timeout.",
+      "sessionRestoration": "Main synthetic demo login confirmed after failure."
+    },
+    {
+      "attempt": 2,
+      "result": "incomplete",
+      "observedFailure": "Initial English inbox navigation exceeded unchanged 8000ms page.goto load timeout; cleanup confirmation navigation also timed out.",
+      "sessionRestoration": "Not reverified. No sign-out or credential entry was reached in this attempt."
+    }
+  ],
+  "limits": "Navigation timeout cause was not established; readyState/DOM at the timeouts was not retained. No product clipping failure is inferred. No third attempt, timeout increase or source change.",
+  "workflowWrites": [],
+  "cleanup": "Both attempts completed default font/size/density/theme/keyboard-setting restoration commands and emulator stop without reported errors. Final adb devices returned no device.",
+  "artifacts": [
+    "th-visit-form-390-200.png",
+    "th-visit-date-390-200.png",
+    "th-visit-time-390-200.png",
+    "th-visit-viewport-390-200.png"
+  ]
+}

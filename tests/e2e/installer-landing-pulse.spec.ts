@@ -66,7 +66,12 @@ for (const lang of ['en', 'th'] as const) {
     await expect(page.locator('.hero .btns')).toBeHidden();
     await page.getByRole('button', { name: lang === 'en' ? 'Close' : 'ปิด', exact: true }).click();
     await expect(page.locator('.feed')).toBeVisible();
-    await page.route('**/api/installer/portal', route => route.fulfill({ status: 503, json: { error: 'portal_unavailable' } }));
+    await page.route(url => url.pathname === '/api/installer/portal', route => {
+      // Inbox paging adds a query string; still intercept only this endpoint.
+      expect(route.request().method()).toBe('GET');
+      expect([...new URL(route.request().url()).searchParams]).toEqual([['tab','waiting']]);
+      return route.fulfill({ status: 503, json: { error: 'portal_unavailable' } });
+    });
     await page.reload();
     await signalReady(page);
     // A temporary API failure preserves the existing retry screen, rather than

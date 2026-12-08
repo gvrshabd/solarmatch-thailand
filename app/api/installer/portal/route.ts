@@ -11,6 +11,7 @@ import { beginLineLink,unlinkLine } from '@/lib/installer/line-linking';
 import {allowInstallerRequest} from '@/lib/installer/rate-limit';
 import {normalizeServiceArea} from '@/lib/installer/service-areas';
 import { deleteInstallerAccount } from '@/lib/installer/account-deletion';
+import {installerInboxQuerySchema} from '@/lib/installer/inbox-query';
 
 import { changeWorkflow, undoWorkflow, contactActivities, closeReasons, workflowOutcomes, installerAuditActor } from '@/lib/installer/enquiry-workflow';
 
@@ -20,7 +21,10 @@ const actionSchema=z.object({action:z.enum(['create-company','update-company','s
   onlyIfMissing:z.boolean().optional(),kind:z.enum(contactActivities).optional(),undoId:z.string().uuid().optional(),siteVisitAt:z.iso.datetime({offset:true}).transform(at=>new Date(at).toISOString()).nullable().optional(),
   quoteAmountThb:z.number().int().nonnegative().nullable().optional(),closeReason:z.enum(closeReasons).nullable().optional(),linkRequest:z.string().max(200).optional(),password:z.string().min(1).max(128).optional()}).strict();
 export async function GET(request:Request) {
-  try{assertPlatformRequest(request);const session=await getInstallerSession(request);if(!session)return platformJson({error:'unauthorized'},401);const deliveryId=new URL(request.url).searchParams.get('deliveryId');if(deliveryId&&!z.string().uuid().safeParse(deliveryId).success)return platformJson({error:'invalid_delivery'},400);return platformJson(await getPortalData(requireDatabase(),session,deliveryId??undefined));}
+  try{assertPlatformRequest(request);const session=await getInstallerSession(request);if(!session)return platformJson({error:'unauthorized'},401);const params=new URL(request.url).searchParams,deliveryId=params.get('deliveryId');if(deliveryId&&!z.string().uuid().safeParse(deliveryId).success)return platformJson({error:'invalid_delivery'},400);
+    const query=installerInboxQuerySchema.safeParse({tab:params.get('tab')??undefined,cursor:params.get('cursor')??undefined});
+    if(!query.success)return platformJson({error:'invalid_inbox_query'},400);
+    return platformJson(await getPortalData(requireDatabase(),session,deliveryId??undefined,query.data));}
   catch{return platformJson({error:'portal_unavailable'},503);}
 }
 export async function POST(request:Request) {

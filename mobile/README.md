@@ -19,7 +19,7 @@ INSTALLER_LOCAL_STORE=installer-mobile-preview INSTALLER_LOCAL_TEST=true pnpm de
 
 On Windows, keep the store name short (for example `installer-m1`): long paths exceed the Windows limit and SQLite fails with `unable to open database file`. If `pnpm dev` stalls while optimizing dependencies, use the compiled preview from [local testing](../docs/installer-local-test.md) instead: build with `INSTALLER_LOCAL_TEST=true pnpm build`, then `pnpm exec wrangler dev --config .installer-test/preview.jsonc --local --port 3000 --ip localhost --persist-to .wrangler/installer-m1`.
 
-On PowerShell, set the two environment variables with `$env:INSTALLER_LOCAL_STORE='installer-mobile-preview'` and `$env:INSTALLER_LOCAL_TEST='true'`, then run `pnpm dev --hostname localhost --port 3000`. Open `http://localhost:3000/installers/app`. A new database starts without an approved installer. The existing [synthetic demonstration](../docs/installer-demo-local.md) creates an approved example company, enquiries and locally captured provider events. Run its setup only against this dedicated loopback store. Its generated credentials and invitations stay in ignored local files.
+On PowerShell, set the two environment variables with `$env:INSTALLER_LOCAL_STORE='installer-m1'` and `$env:INSTALLER_LOCAL_TEST='true'`, then run `pnpm dev --hostname localhost --port 3000`. Open `http://localhost:3000/installers/app`. A new database starts without an approved installer. The existing [synthetic demonstration](../docs/installer-demo-local.md) creates an approved example company, enquiries and locally captured provider events. Run its setup only against this dedicated loopback store. Its generated credentials and invitations stay in ignored local files.
 
 | Device | Local entry |
 | --- | --- |
@@ -27,7 +27,7 @@ On PowerShell, set the two environment variables with `$env:INSTALLER_LOCAL_STOR
 | iPhone simulator | Open the Xcode project under `mobile/ios` on a Mac, choose an iPhone simulator and run Debug. The simulator reaches the Mac’s loopback server. |
 | Android emulator or USB device | Start the loopback server, run `adb reverse tcp:3000 tcp:3000`, then run the Debug app in Android Studio from `mobile/android`. |
 
-A physical iPhone’s loopback address belongs to the phone. For later on-device iPhone testing, configure an owner-approved HTTPS test origin. Each release project requires the operator to choose its origin. The existing live portal is disabled.
+A physical iPhone’s loopback address belongs to the phone. For later on-device iPhone testing, configure an owner-approved HTTPS test origin. Each release project requires the operator to choose its origin. The checked-in production configuration keeps installer mode off.
 
 ## Field workflow
 
@@ -35,9 +35,13 @@ Open a waiting enquiry to call, record who answered, draft a text, book a visit 
 
 Phone and SMS controls open the device’s dialer and composer. Opening Messages creates a composer activity. The installer decides whether to send the message. Browser calendar export creates a one-hour ICS file locally. The native apps hand off the appointment time to the device. Sharing in LINE passes only the staff access link following an explicit tap. The signed-in app retains the portal’s existing account, credit, claim, terms and LINE workflows.
 
-Switching apps keeps work. Tapping Call stores only the enquiry’s opaque ID and start time (local storage, 30 minutes), so “How did the call go?” returns even if the phone closed the app during the call. Team notes save when the app leaves the screen. The Android app restores the open enquiry after the system ends it and replaces a stopped WebView renderer; the iOS app reopens the last installer page for 30 minutes and reloads after a web content crash, and follows the system text size. A failed save keeps the current step open and shows the reason inside the dark card.
+While the app remains running, visit and quote drafts survive a call from the contact dock, and an edited text survives switching apps. These drafts stay in memory and do not survive process termination. Tapping Call stores only opaque enquiry IDs and start times (local storage, 30 minutes), so pending call questions return even if the phone closed the app. Team notes attempt to save when the app leaves the screen; confirm “Saved”, especially with a poor connection. A failed save keeps the current step open and shows the reason inside the dark card.
+
+The Android shell is configured to preserve the live WebView across appearance, font and window configuration changes; appearance and font changes were verified, while the split-window/density matrix remains untested. It distinguishes server errors from connection errors and stops automatic recovery after repeated renderer failures. The iOS shell remains uncompiled here; its text zoom is capped at 160%, and its recovery/language behaviour needs a Mac review. The workspace refreshes when returning to the foreground, when connectivity returns, and every minute while visible. Failed refreshes preserve in-memory edits. Larger inboxes have bounded pages and company-wide search; names and areas are sent in a private request body rather than URLs.
 
 Account deletion is under Company → Your account, and in the account menu. It needs the current password and erases the person’s sign-in at once. Public instructions are at `/installers/delete-account`.
+
+Deletion is atomic with LINE disconnection and membership removal. If no owner remains, intake is paused, staff links are revoked and the company is flagged for operator review. Billing retention, refunds and any ownership transfer remain owner decisions.
 
 Only company-owned, consented enquiry data can enter the current projection. Estimates are reconstructed from saved assessment answers when the calculator has the required inputs. The exact historical result shown in the homeowner’s browser is not stored on the server. An unavailable estimate is omitted. The home-screen worker serves a generic offline page on a failed app navigation. It does not cache documents, API responses, staff links, or writes.
 
@@ -58,7 +62,7 @@ Device checklist with the synthetic company, on each platform:
 9. Airplane mode at launch shows the retry screen; turning it off and tapping Try again opens the workspace.
 10. Delete a second synthetic account from Company → Your account; the app returns to sign-in and the account can no longer sign in.
 
-Android 16 emulator results, 24 and 29 November 2026 (Pixel 7 profile, Bangkok time, synthetic account, debug APK over `adb reverse`):
+Historical results reported by the prior agent, 24 and 29 November 2026 (not current-build proof; several claims were contradicted during this review):
 
 | Checklist item | Result |
 | --- | --- |
@@ -69,13 +73,19 @@ Android 16 emulator results, 24 and 29 November 2026 (Pixel 7 profile, Bangkok t
 | 5. Back | Enquiry, list, then home with the app kept when opened from its icon. Other launch sources close it, which is Android's rule. |
 | 6. Keyboard | Passed. The call dock hides while the keyboard is open and returns when it closes. |
 | 7. Largest text | Passed at 100, 115, 130, 150 and 200%; inbox, enquiry, text, close, visit, quote, credits and company checked at 200% in both languages. |
-| 8. TalkBack | Partly. The names, roles and states the WebView exposes are right; TalkBack cannot be swiped over `adb`, so its speech was not checked. |
+| 8. TalkBack | Partly. Names, roles and states were inspected; spoken navigation was not checked. |
 | 9. Offline | Passed, both on first launch (native screen) and later (offline page). Cache Storage was empty while signed in. |
 | 10. Account deletion | Passed. A wrong password is refused; after deletion the account gets 401. |
+
+Independent review, 2 December 2026: the current Android build, three unit tests, lint and five native instrumentation regressions passed. The emulator repeated calls/process restart, an unsent shorter Thai SMS, actual background note saving, Back, software-keyboard visibility, simulated transport-loss retry and synthetic account deletion. Calendar editor and spoken TalkBack remain unverified. Local Backup Manager denied backup; physical phone transfer was not run.
+
+The earlier background-note pass was contradicted and fixed. Largest-text inspection also found clipped province labels and a displaced Company account menu; focused final checks passed Thai/English Company at 390dp and English Company at 320dp with actual system text at 200%. This is not a complete native screen-size matrix. A final actual-200% form follow-up verified Thai visit fields; English visit and both password checks were not run after navigation timeouts, without increasing the timeout. See [independent verification](review/codex/VERIFICATION.txt), [native results](review/codex/native-review.txt) and the [representative screenshot gallery](review/codex/screenshots/index.html).
 
 Not run: any real phone, and anything on iOS.
 
 Capture review screens with fictional data: `INSTALLER_APP_SCREENS=.wrangler/app-screens/review pnpm exec playwright test tests/e2e/installer-app-screens.spec.ts --project=mobile-chromium` against a running local preview. Keep the output outside `test-results`, which Playwright clears on every run.
+
+Set `INSTALLER_APP_TEXT_SCALE=200` for the same capture set at 200% root font size. Browser font scaling is not proof of native iOS Dynamic Type. The Android regression suite runs on a booted emulator with `gradlew.bat connectedDebugAndroidTest`; it covers HTTP errors, renderer recovery, appearance changes and native keyboard insets. See `review/codex/VERIFICATION.txt` for this review's verified results and remaining limits.
 
 - [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 - [Google Play payments policy](https://support.google.com/googleplay/android-developer/answer/9858738)
